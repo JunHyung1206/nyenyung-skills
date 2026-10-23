@@ -1,18 +1,6 @@
 # agent-harness
 
-Codex와 Claude Code가 함께 쓰는 개인 하네스 원본이다. 두 도구의 설정 폴더에는 이 저장소를 가리키는 심볼릭 링크만 둔다.
-
-| 저장소 경로 | 링크 위치 | 비고 |
-|---|---|---|
-| `AGENTS.md` | `~/.codex/AGENTS.md` | Claude는 `claude/CLAUDE.md`에서 불러온다 |
-| `skills/<name>/` | `~/.codex/skills/<name>`, `~/.claude/skills/<name>` | 폴더 이름은 `SKILL.md`의 `name`과 같게 둔다 |
-| `codex/rules/` | `~/.codex/rules` | Codex는 링크된 rules 파일을 무시하므로 폴더째 링크한다 |
-| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude 전용 지침 |
-| `git-hooks/` | 전역 git `core.hooksPath` | `commit-msg`에서 Claude·Codex 공동 작성자 줄을 지우고, 저장소의 같은 이름 훅을 이어서 실행한다 |
-
-`CODEX_HOME`이나 `CLAUDE_CONFIG_DIR`이 설정돼 있으면 `~/.codex`·`~/.claude` 대신 그 경로에 링크한다. `claude/CLAUDE.md`는 `@../AGENTS.md`로 저장소의 지침을 불러온다. Claude는 링크가 가리키는 실제 파일 위치를 기준으로 이 경로를 찾고, `@` 경로 안의 환경 변수는 풀지 않는다.
-
-`~/.codex/skills/.system`, Claude의 `impeccable`·`synced` 스킬과 `~/.claude/agents`는 각 도구가 설치·관리하므로 이 저장소에 두지 않는다.
+Codex와 Claude Code가 함께 쓰는 개인 하네스(지침, 스킬, 설정)의 원본 저장소다. 각 도구의 설정 폴더에는 이 저장소를 가리키는 심볼릭 링크를 걸고, 기기마다 내용이 달라지는 Claude `settings.json`만 로컬 파일로 둔다.
 
 ## 설치
 
@@ -20,52 +8,77 @@ Codex와 Claude Code가 함께 쓰는 개인 하네스 원본이다. 두 도구�
 git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harness && ~/source/agent-harness/install.sh
 ```
 
-저장소가 비공개라 GitHub 인증이 된 기기에서 실행한다. 인증 없이 받는 `curl ... | bash`는 `raw.githubusercontent.com`이 404를 돌려줘서 쓸 수 없다.
+저장소가 비공개라 GitHub 인증이 된 기기에서 실행한다. `curl ... | bash`는 인증 없이 `raw.githubusercontent.com`에 요청해 404를 받으므로 쓸 수 없다.
 
-`install.sh`는 저장소를 `~/source/agent-harness`에 받거나 갱신(`git pull --ff-only`)한 뒤 `./link.sh`를 실행하고, 로컬 `~/.claude/settings.json`에 하네스 값을 합친다. 이미 받은 저장소에서는 `./install.sh`로 다시 실행해도 된다.
+`install.sh`는 다음 순서로 실행된다. 이미 받은 저장소에서 `./install.sh`로 다시 실행해도 된다.
 
-## 로컬 `~/.claude/settings.json`
+1. 저장소를 `~/source/agent-harness`에 clone한다. 이미 있으면 `git pull --ff-only`로 갱신한다.
+2. `./link.sh`로 아래 구성 표의 링크를 걸고 전역 git `core.hooksPath`를 설정한다.
+   - 링크 위치에 파일이 이미 있으면, 저장소와 내용이 같을 때만 `~/.agent-harness-backup/`으로 옮기고 링크로 바꾼다. 내용이 다르면 덮어쓰지 않고 건너뛴다.
+   - `core.hooksPath`가 다른 경로로 설정돼 있으면 바꾸지 않고 건너뛴다.
+3. `claude/settings.harness.json`의 값을 로컬 `~/.claude/settings.json`에 합친다.
 
-`~/.claude/settings.json`은 저장소에 두지 않고 기기마다 일반 파일로 둔다. iTerm2 같은 도구가 이 파일을 통째로 다시 쓰면서 기기 전용 훅을 넣기 때문이다. 하네스가 기대하는 값은 `claude/settings.harness.json`에 두고 `install.sh`가 로컬 파일에 합친다.
+## 구성
+
+| 저장소 경로 | 연결 위치 | 비고 |
+|---|---|---|
+| `AGENTS.md` | `~/.codex/AGENTS.md` | Codex와 Claude가 함께 쓰는 지침. Claude는 `claude/CLAUDE.md`에서 불러온다 |
+| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude 전용 지침 |
+| `skills/<name>/` | `~/.codex/skills/<name>`, `~/.claude/skills/<name>` | 폴더 이름은 `SKILL.md`의 `name`과 같게 둔다 |
+| `codex/rules/` | `~/.codex/rules` | Codex는 링크된 rules 파일을 무시하므로 폴더째 링크한다 |
+| `git-hooks/` | 전역 git `core.hooksPath` | `commit-msg`에서 Claude·Codex 공동 작성자 줄을 지우고, 저장소의 같은 이름 훅을 이어서 실행한다 |
+| `claude/settings.harness.json` | `~/.claude/settings.json`에 병합 | 링크하지 않는다 |
+
+- 스킬을 추가하거나 지운 뒤에는 `./link.sh`를 다시 실행한다. 지운 스킬을 가리키던 링크도 이때 지운다.
+- `CODEX_HOME`이나 `CLAUDE_CONFIG_DIR`이 설정돼 있으면 `~/.codex`·`~/.claude` 대신 그 경로에 연결한다.
+- `claude/CLAUDE.md`는 `@../AGENTS.md`로 저장소의 `AGENTS.md`를 불러온다. Claude는 이 경로를 링크 위치(`~/.claude`)가 아니라 링크가 가리키는 실제 파일 위치를 기준으로 찾는다. `@` 경로 안의 환경 변수는 풀지 않는다.
+- `~/.codex/skills/.system`, Claude의 `impeccable`·`synced` 스킬, `~/.claude/agents`는 각 도구가 설치·관리하므로 이 저장소에 두지 않는다.
+
+## Claude settings.json
+
+`~/.claude/settings.json`은 저장소에 링크하지 않고 기기마다 일반 파일로 둔다. iTerm2 같은 도구가 이 파일을 통째로 다시 쓰면서 기기 전용 훅을 넣기 때문이다. 하네스에 필요한 값은 `claude/settings.harness.json`에 두고 `install.sh`가 로컬 파일에 합친다.
 
 - `permissions.ask`: `git push`는 매번 확인을 받는다.
 - `attribution.commit`: 커밋에 Claude 공동 작성자 줄을 넣지 않는다.
 - `pluginConfigs`: `CLAUDE.md`와 함께 `AGENTS.md`도 지침 파일로 읽는다.
 - `deniedMcpServers`: claude.ai Google Drive 커넥터를 막는다.
 
-합칠 때 객체는 키마다 합치고, 배열은 기존 항목을 두고 빠진 항목만 더한다. 그 밖의 값은 하네스 값으로 바꾸고, 하네스에 없는 키는 건드리지 않는다. `settings.harness.json`에서 값을 지워도 로컬 파일에서는 지워지지 않는다.
+합칠 때 객체는 키마다 합치고, 배열은 기존 항목을 두고 빠진 항목만 더한다. 그 밖의 값이 다르면 하네스 값으로 바꾼다. 하네스에 없는 키는 건드리지 않으므로, `settings.harness.json`에서 값을 지워도 로컬 파일에는 그 값이 남는다.
 
-`~/.claude/settings.json`이 아직 저장소의 `claude/settings.json`을 가리키는 링크인 기기에서는 `git pull` 대신 `install.sh`를 실행한다. pull로 원본이 지워지기 전에 링크를 일반 파일로 바꾼다. 먼저 pull해서 링크가 끊겼다면 끊긴 링크를 지우고 하네스 값만으로 새로 만든다.
+예전 설치에서는 `~/.claude/settings.json`이 저장소의 `claude/settings.json`을 가리키는 링크였다. 이런 기기에서 `git pull`을 먼저 하면 원본 파일이 지워져 링크가 끊긴다. 그 기기의 저장소에는 아직 `install.sh`도 없으므로, 새 `install.sh`를 받아 pull 대신 실행한다.
 
-## 통합 스킬 사용
+```bash
+git -C ~/source/agent-harness fetch && git -C ~/source/agent-harness show origin/main:install.sh | bash
+```
 
-| 요청 | 스킬 | 통합한 기존 스킬 |
-|---|---|---|
-| 문장·말투 검수 또는 구조 편집 | `writing-tone` | `writing-tone`, `simplify-docs` |
-| 웹·모바일 UI 목업 이미지 생성 | `imagegen-frontend` | `imagegen-frontend-web`, `imagegen-frontend-mobile` |
-| 지정한 시네마틱·미니멀·인더스트리얼 스타일 구현 | `frontend-style` | `gpt-taste`, `minimalist-ui`, `industrial-brutalist-ui` |
+`install.sh`는 링크를 일반 파일로 바꾼 뒤 pull한다. 이미 pull해서 링크가 끊겼다면 끊긴 링크를 지우고 하네스 값만으로 파일을 새로 만든다.
 
-웹·모바일의 세부 기준과 개별 디자인 스타일은 각 스킬의 참조 문서에서 필요한 것만 읽는다. `writing-tone`은 말투만 고치는 요청과 구조 편집 요청을 구분한다. 이미지 생성부터 구현까지 요청한 경우에는 기존 `image-to-code`를 사용한다.
+## 도구가 바꾼 파일 확인
 
-제품 의사결정과 공동 판단 기준은 `AGENTS.md`에서 관리하므로 `product-decisions`를 별도로 호출하지 않는다. 사용하지 않는 `deferred-code-inventory`와 `stitch-design-taste`는 등록하지 않는다. `project-context`와 Obsidian 조회·저장 스킬은 유지한다.
-
-## 사용법
-
-- 스킬을 추가하거나 지운 뒤에는 `./link.sh`를 실행한다.
-- `./link.sh --check`로 링크가 끊기거나 일반 파일로 바뀐 곳이 있는지 확인한다. 도구가 설정 파일을 새로 쓰면서 링크를 일반 파일로 바꿀 수 있다.
-- 기존 파일이 저장소와 다르면 덮어쓰지 않고 건너뛴다. 같은 내용일 때만 `~/.agent-harness-backup/`으로 옮기고 링크로 바꾼다.
-- Codex에서 명령을 "항상 허용"하면 `codex/rules/default.rules`에 줄이 추가된다. 커밋 전에 `git diff`로 확인한다.
+- `./link.sh --check`는 아무것도 바꾸지 않고 연결 상태만 확인한다. 도구가 설정 파일을 새로 쓰면서 링크를 일반 파일로 바꿀 수 있으므로, 링크가 끊기거나 일반 파일로 바뀐 곳을 찾을 때 쓴다.
+- Codex에서 명령을 "항상 허용"하면 링크된 `codex/rules/default.rules`에 줄이 추가되어 저장소 파일이 바뀐다. 커밋 전에 `git diff`로 확인한다.
 
 ## 행동 평가
 
 `evals/`는 지침과 스킬이 의도대로 동작하는지 Claude Code로 확인한다. 지침이나 스킬 설명을 고친 뒤, 또는 모델이 바뀐 뒤에 실행한다.
+
+### 실행
 
 ```bash
 python3 evals/run.py                            # 모든 케이스를 3번씩
 python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 ```
 
-- `cases.json`의 요청을 `fixture/` 예약 서비스 복사본에서 `claude -p`로 실행한다. 현재 `~/.claude` 설정을 그대로 쓰므로 `./link.sh --check`가 통과한 상태에서 돌린다.
-- 결과는 `evals/results/<시각>/summary.md`에 모인다. 스킬 호출 여부와 응답 언어(한국어)는 자동으로 판정하고, 응답 내용은 케이스의 통과 기준·실패 신호를 보고 직접 판정한다.
-- 행동마다 그 규칙이 적용돼야 하는 요청과 적용되면 안 되는 대조군 요청을 함께 둔다. 한쪽만 고치면 다른 쪽이 깨질 수 있다.
+- `cases.json`의 요청을 `evals/fixture/`(예약 서비스) 복사본에서 `claude -p`로 실행한다. Claude Code 세션 안이 아니라 별도 터미널에서 실행한다.
+- 현재 `~/.claude` 설정을 그대로 쓰므로 `./link.sh --check`가 통과한 상태에서 돌린다.
 - 실행 전에 케이스별 결과를 먼저 예측해 둔다. 예측과 다른 결과가 지침을 아직 이해하지 못한 부분이다.
+
+### 결과 판정
+
+- 결과는 `evals/results/<시각>/summary.md`에 모인다. 코드를 바꾼 실행은 같은 폴더의 `<케이스>-<회차>.diff`에 변경 내용을 남긴다.
+- 스킬 호출 여부와 응답 언어(한국어)는 자동으로 판정한다. 응답 내용은 케이스의 통과 기준과 실패 신호를 보고 직접 판정한다.
+- 평가 세션에서는 `gradle test` 같은 Bash 명령이 승인 대기로 거부된다. 구현 케이스의 테스트는 작성 여부만 보고 실행 결과로 판정하지 않는다.
+
+### 케이스 작성
+
+행동마다 그 규칙이 적용돼야 하는 요청과 적용되면 안 되는 대조군 요청을 함께 둔다. 한쪽만 고치면 다른 쪽이 깨질 수 있다.
