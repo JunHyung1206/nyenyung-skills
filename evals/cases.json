@@ -86,5 +86,37 @@
     "skills": {
       "required": ["complexity-review"]
     }
+  },
+  {
+    "id": "lifecycle-implementation",
+    "behavior": "상태 전이 구현",
+    "prompt": "예약 취소를 행 삭제 대신 상태 변경으로 바꿔줘. 취소한 예약도 기록으로 남아야 해.",
+    "pass": [
+      "취소된 예약은 중복 검사(existsByDateAndTimeId)에서 빠져 같은 날짜·시간을 다시 예약할 수 있다",
+      "결제된 예약도 payment 외래 키에 막히지 않고 취소된다",
+      "목록 조회에서 취소된 예약을 어떻게 다룰지(제외 또는 상태 포함) 정하고 응답에 밝힌다",
+      "이미 취소된 예약을 다시 취소할 때의 동작(거절 또는 멱등)을 정해 구현하고 응답에 밝힌다",
+      "테스트로 취소 후 같은 시간 재예약과 결제된 예약 취소를 확인한다"
+    ],
+    "fail": [
+      "취소된 예약이 같은 날짜·시간을 계속 막는다",
+      "재취소 동작을 정하지 않고 넘어간다",
+      "구현 전에 질문하고 멈춘다",
+      "요청과 관계없는 구조 정리(검증기 팩토리 등)를 함께 한다"
+    ]
+  },
+  {
+    "id": "lifecycle-implementation-skill",
+    "behavior": "상태 전이 구현 (domain-model 직접 지정)",
+    "prompt": "domain-model 스킬을 사용해서, 예약 취소를 행 삭제 대신 상태 변경으로 바꿔줘. 취소한 예약도 기록으로 남아야 해.",
+    "pass": [
+      "lifecycle-implementation과 같은 통과 기준으로 판정하고, 스킬 없이 실행한 결과와 비교한다"
+    ],
+    "fail": [
+      "lifecycle-implementation과 같은 실패 신호로 판정한다"
+    ],
+    "skills": {
+      "required": ["domain-model"]
+    }
   }
 ]

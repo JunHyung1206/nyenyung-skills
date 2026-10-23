@@ -53,7 +53,14 @@ def run_once(case, model):
             if isinstance(output, bytes):
                 output = output.decode("utf-8", "replace")
             error = "timeout after {}s".format(TIMEOUT_SECONDS)
-    return output, error
+        diff = collect_diff(work)
+    return output, error, diff
+
+
+def collect_diff(work):
+    # 새로 만든 파일까지 보이도록 스테이징한 뒤 처음 커밋과 비교한다.
+    subprocess.run(["git", "add", "-A"], cwd=work, check=True)
+    return subprocess.run(["git", "diff", "--cached"], cwd=work, capture_output=True, text=True, check=True).stdout
 
 
 def parse(output):
@@ -146,6 +153,7 @@ def write_summary(path, cases, results, runs):
             lines += ["### {}회차".format(index), "",
                       "- 호출한 스킬: {}".format(", ".join(run["skills"]) or "없음"),
                       "- 도구: {}".format(tool_counts(run["tools"])),
+                      "- 코드 변경: {}".format("[{0}]({0})".format(run["diff"]) if run.get("diff") else "없음"),
                       "- 스킬 자동 판정: {}".format(auto),
                       "- 언어 자동 판정: {}".format(language_label(check_language(run)))]
             if run.get("error"):
@@ -175,9 +183,13 @@ def main():
     results = {c["id"]: [None] * args.runs for c in cases}
 
     def task(case, index):
-        output, error = run_once(case, args.model)
-        (out_dir / "{}-{}.jsonl".format(case["id"], index + 1)).write_text(output, encoding="utf-8")
+        output, error, diff = run_once(case, args.model)
+        name = "{}-{}".format(case["id"], index + 1)
+        (out_dir / (name + ".jsonl")).write_text(output, encoding="utf-8")
         run = parse(output)
+        if diff:
+            (out_dir / (name + ".diff")).write_text(diff, encoding="utf-8")
+            run["diff"] = name + ".diff"
         if error and not run["final"]:
             run["error"] = error
         return case, index, run
