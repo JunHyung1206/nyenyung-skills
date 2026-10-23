@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 하네스 저장소를 받거나 갱신하고, link.sh로 링크를 건 뒤 로컬 Claude settings.json에 하네스 값을 합친다.
-#   curl -fsSL https://raw.githubusercontent.com/JunHyung1206/agent-harness/main/install.sh | bash
+#   git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harness && ~/source/agent-harness/install.sh
 #   ./install.sh   이미 받은 저장소에서 다시 실행
 set -euo pipefail
 

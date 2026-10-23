@@ -17,8 +17,10 @@ Codex와 Claude Code가 함께 쓰는 개인 하네스 원본이다. 두 도구�
 ## 설치
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/JunHyung1206/agent-harness/main/install.sh | bash
+git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harness && ~/source/agent-harness/install.sh
 ```
+
+저장소가 비공개라 GitHub 인증이 된 기기에서 실행한다. 인증 없이 받는 `curl ... | bash`는 `raw.githubusercontent.com`이 404를 돌려줘서 쓸 수 없다.
 
 `install.sh`는 저장소를 `~/source/agent-harness`에 받거나 갱신(`git pull --ff-only`)한 뒤 `./link.sh`를 실행하고, 로컬 `~/.claude/settings.json`에 하네스 값을 합친다. 이미 받은 저장소에서는 `./install.sh`로 다시 실행해도 된다.
 
