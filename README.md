@@ -10,6 +10,8 @@ Codex와 Claude Code가 함께 쓰는 개인 하네스 원본이다. 두 도구�
 | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude 전용 지침 |
 | `claude/settings.json` | `~/.claude/settings.json` | Claude 권한 규칙과 UI 설정 |
 
+`CODEX_HOME`이나 `CLAUDE_CONFIG_DIR`이 설정돼 있으면 `~/.codex`·`~/.claude` 대신 그 경로에 링크한다. `claude/CLAUDE.md`는 `@../AGENTS.md`로 저장소의 지침을 불러온다. Claude는 링크가 가리키는 실제 파일 위치를 기준으로 이 경로를 찾고, `@` 경로 안의 환경 변수는 풀지 않는다.
+
 `~/.codex/skills/.system`, Claude의 `impeccable`·`synced` 스킬과 `~/.claude/agents`는 각 도구가 설치·관리하므로 이 저장소에 두지 않는다.
 
 ## 사용법

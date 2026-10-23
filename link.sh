@@ -6,7 +6,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")" && pwd)"
 CODEX="${CODEX_HOME:-$HOME/.codex}"
-CLAUDE="$HOME/.claude"
+CLAUDE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 BACKUP="$HOME/.agent-harness-backup/$(date +%Y%m%d-%H%M%S)"
 CHECK=false
 [[ "${1:-}" == "--check" ]] && CHECK=true
