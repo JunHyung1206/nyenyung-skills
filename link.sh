@@ -17,7 +17,6 @@ pairs=(
   "$REPO/AGENTS.md|$CODEX/AGENTS.md"
   "$REPO/codex/rules|$CODEX/rules"
   "$REPO/claude/CLAUDE.md|$CLAUDE/CLAUDE.md"
-  "$REPO/claude/settings.json|$CLAUDE/settings.json"
 )
 for dir in "$REPO"/skills/*/; do
   name="$(basename "$dir")"
