@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# 이 저장소를 원본으로 Codex·Claude 개인 하네스 경로에 심볼릭 링크를 건다.
+#   ./link.sh          링크 생성·갱신
+#   ./link.sh --check  바꾸지 않고 상태만 확인
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")" && pwd)"
+CODEX="${CODEX_HOME:-$HOME/.codex}"
+CLAUDE="$HOME/.claude"
+BACKUP="$HOME/.agent-harness-backup/$(date +%Y%m%d-%H%M%S)"
+CHECK=false
+[[ "${1:-}" == "--check" ]] && CHECK=true
+status=0
+
+# Codex는 링크된 rules 파일을 조용히 무시하므로 rules는 폴더째 링크한다.
+pairs=(
+  "$REPO/AGENTS.md|$CODEX/AGENTS.md"
+  "$REPO/codex/rules|$CODEX/rules"
+  "$REPO/claude/CLAUDE.md|$CLAUDE/CLAUDE.md"
+  "$REPO/claude/settings.json|$CLAUDE/settings.json"
+)
+for dir in "$REPO"/skills/*/; do
+  name="$(basename "$dir")"
+  pairs+=("$REPO/skills/$name|$CODEX/skills/$name" "$REPO/skills/$name|$CLAUDE/skills/$name")
+done
+
+link() {
+  local src="$1" dest="$2"
+  [[ -L "$dest" && "$(readlink "$dest")" == "$src" ]] && return
+  if $CHECK; then
+    echo "not linked: $dest"
+    status=1
+    return
+  fi
+  if [[ -L "$dest" ]]; then
+    ln -sfn "$src" "$dest"
+  elif [[ -e "$dest" ]]; then
+    # 저장소와 내용이 같을 때만 백업으로 옮기고 링크로 바꾼다.
+    if ! diff -rq "$src" "$dest" >/dev/null; then
+      echo "skipped, differs from repo: $dest"
+      status=1
+      return
+    fi
+    mkdir -p "$BACKUP$(dirname "$dest")"
+    mv "$dest" "$BACKUP$dest"
+    ln -s "$src" "$dest"
+  else
+    mkdir -p "$(dirname "$dest")"
+    ln -s "$src" "$dest"
+  fi
+  echo "linked: $dest"
+}
+
+for pair in "${pairs[@]}"; do
+  link "${pair%%|*}" "${pair#*|}"
+done
+
+# 저장소에서 지운 스킬을 가리키는 링크를 정리한다.
+for entry in "$CODEX"/skills/* "$CLAUDE"/skills/*; do
+  [[ -L "$entry" && "$(readlink "$entry")" == "$REPO/"* && ! -e "$entry" ]] || continue
+  if $CHECK; then
+    echo "dangling: $entry"
+    status=1
+  else
+    rm "$entry"
+    echo "removed dangling: $entry"
+  fi
+done
+
+exit $status
