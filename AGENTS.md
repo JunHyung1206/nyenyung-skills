@@ -31,6 +31,7 @@
 
 ## Communication Style
 
+- Write user-facing replies in Korean unless the user asks for another language, including final reports after long tool use or code changes. Keep code, identifiers, commands, and quoted output in their original form.
 - Lead with the concrete observation or result.
 - When the user needs to act, lead with the next action. Number only steps that must be performed in sequence, and keep each step bounded.
 - Separate required actions from optional follow-ups. Do not bury the result in background, tangents, repeated progress, or routine recap.
