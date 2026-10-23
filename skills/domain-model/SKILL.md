@@ -1,6 +1,6 @@
 ---
 name: domain-model
-description: Resolve unclear business rules, lifecycle transitions, or transaction ownership in a domain change. Exclude routine implementation with settled rules and UI-only work.
+description: Model domain changes that add or alter entity states or lifecycle transitions, including 상태 전이, 취소, 삭제 대신 상태 보존, even when the request already states the change. Also resolve unclear business rules or transaction ownership. Exclude changes that leave states and rules as they are, such as adding a query filter, and UI-only work.
 ---
 
 # Domain Model
