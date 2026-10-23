@@ -1,8 +1,7 @@
+# 원격 저장소를 바꾸는 push는 매번 확인한다.
+prefix_rule(pattern=["git", "push"], decision="prompt")
+
 prefix_rule(pattern=["./gradlew", "test"], decision="allow")
-prefix_rule(pattern=["kill", "7156", "7216"], decision="allow")
-prefix_rule(pattern=["node", "/private/tmp/integrate_lecture_content_enrichment.mjs"], decision="allow")
-prefix_rule(pattern=["node", "/private/tmp/normalize_til_markdown.mjs"], decision="allow")
-prefix_rule(pattern=["swift", "/private/tmp/pdf_ocr_to_markdown.swift"], decision="allow")
 prefix_rule(pattern=["git", "add"], decision="allow")
 prefix_rule(pattern=["git", "commit"], decision="allow")
 prefix_rule(pattern=["git", "branch"], decision="allow")
