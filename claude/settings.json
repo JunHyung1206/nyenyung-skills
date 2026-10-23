@@ -1,0 +1,16 @@
+{
+  "theme": "dark",
+  "tui": "fullscreen",
+  "permissions": {
+    "ask": [
+      "Bash(git push *)"
+    ]
+  },
+  "pluginConfigs": {
+    "cc-plugin-agents-md@builtin": {
+      "options": {
+        "instructionFiles": "claude-md-and-agents-md"
+      }
+    }
+  }
+}

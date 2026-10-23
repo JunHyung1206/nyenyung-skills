@@ -1,0 +1,4 @@
+interface:
+  display_name: "Obsidian에 저장"
+  short_description: "요청한 노트를 대상 볼트의 정책에 맞춰 저장하고 결과를 확인합니다"
+  default_prompt: "$obsidian-save를 사용해 이 내용을 볼트의 적절한 노트에 저장해 줘."

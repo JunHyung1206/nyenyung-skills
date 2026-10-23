@@ -1,0 +1,4 @@
+interface:
+  display_name: "Evergreen Note"
+  short_description: "한 주제의 핵심을 불렛으로 정리하고 필요한 이유와 예제를 덧붙이는 학습 노트"
+  default_prompt: "$note 스킬로 이 내용을 한 주제의 학습 노트로 정리해줘. 명사형 제목 아래 짧은 불렛을 중심으로 쓰고, 원리와 판단 이유는 필요한 만큼 설명과 예제를 덧붙여줘."

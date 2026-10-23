@@ -1,0 +1,4 @@
+interface:
+  display_name: "Domain Model"
+  short_description: "제품 규칙과 경계를 구현 가능한 모델로 설계하기"
+  default_prompt: "Use $domain-model to design this product change from domain rules and repository evidence."

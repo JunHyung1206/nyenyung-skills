@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Context"
+  short_description: "요청한 프로젝트 맥락 복원과 최소한의 외부 기록 관리"
+  default_prompt: "$project-context 외부 기록에서 현재 프로젝트의 관련 맥락을 복원해줘."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Obsidian 맥락 복원"
+  short_description: "볼트의 과거 기록을 읽어 결정과 남은 작업을 찾아 맥락을 복원합니다"
+  default_prompt: "$obsidian-recall을 사용해 볼트에 저장된 지난 작업의 맥락을 복원해 줘."
