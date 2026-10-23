@@ -67,4 +67,19 @@ for entry in "$CODEX"/skills/* "$CLAUDE"/skills/*; do
   fi
 done
 
+# git 훅은 전역 core.hooksPath로 모든 저장소에 건다. 다른 경로가 이미 설정돼 있으면 덮어쓰지 않는다.
+hooks_path="$(git config --global --get core.hooksPath || true)"
+if [[ "$hooks_path" != "$REPO/git-hooks" ]]; then
+  if $CHECK; then
+    echo "git core.hooksPath not set to: $REPO/git-hooks"
+    status=1
+  elif [[ -n "$hooks_path" ]]; then
+    echo "skipped, core.hooksPath already set: $hooks_path"
+    status=1
+  else
+    git config --global core.hooksPath "$REPO/git-hooks"
+    echo "set git core.hooksPath: $REPO/git-hooks"
+  fi
+fi
+
 exit $status

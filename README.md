@@ -8,7 +8,8 @@ Codex와 Claude Code가 함께 쓰는 개인 하네스 원본이다. 두 도구�
 | `skills/<name>/` | `~/.codex/skills/<name>`, `~/.claude/skills/<name>` | 폴더 이름은 `SKILL.md`의 `name`과 같게 둔다 |
 | `codex/rules/` | `~/.codex/rules` | Codex는 링크된 rules 파일을 무시하므로 폴더째 링크한다 |
 | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude 전용 지침 |
-| `claude/settings.json` | `~/.claude/settings.json` | Claude 권한 규칙과 UI 설정 |
+| `claude/settings.json` | `~/.claude/settings.json` | Claude 권한 규칙, 커밋 공동 작성자 줄 끄기, UI 설정 |
+| `git-hooks/` | 전역 git `core.hooksPath` | `commit-msg`에서 Claude·Codex 공동 작성자 줄을 지우고, 저장소의 같은 이름 훅을 이어서 실행한다 |
 
 `CODEX_HOME`이나 `CLAUDE_CONFIG_DIR`이 설정돼 있으면 `~/.codex`·`~/.claude` 대신 그 경로에 링크한다. `claude/CLAUDE.md`는 `@../AGENTS.md`로 저장소의 지침을 불러온다. Claude는 링크가 가리키는 실제 파일 위치를 기준으로 이 경로를 찾고, `@` 경로 안의 환경 변수는 풀지 않는다.
 

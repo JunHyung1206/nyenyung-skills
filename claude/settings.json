@@ -12,5 +12,8 @@
         "instructionFiles": "claude-md-and-agents-md"
       }
     }
+  },
+  "attribution": {
+    "commit": ""
   }
 }

@@ -1,0 +1,16 @@
+#!/bin/sh
+# 전역 core.hooksPath에 연결되는 git 훅이다. 훅 이름마다 이 파일을 가리키는 링크를 둔다.
+# commit-msg에서는 AI 도구가 붙이는 공동 작성자 줄을 지운다.
+# 전역 훅이 저장소의 .git/hooks를 가리지 않도록 같은 이름의 로컬 훅이 있으면 이어서 실행한다.
+name=$(basename "$0")
+
+if [ "$name" = commit-msg ]; then
+  tmp="$1.agent-harness"
+  grep -v -i -E '^co-authored-by:[[:space:]]*(claude|codex)([[:space:]]|$)' "$1" > "$tmp"
+  mv "$tmp" "$1"
+fi
+
+local_hook="$(git rev-parse --git-common-dir)/hooks/$name"
+if [ -x "$local_hook" ]; then
+  exec "$local_hook" "$@"
+fi
