@@ -14,33 +14,26 @@ Codex와 Claude Code가 함께 쓰는 개인 하네스 원본이다. 두 도구�
 
 `~/.codex/skills/.system`, Claude의 `impeccable`·`synced` 스킬과 `~/.claude/agents`는 각 도구가 설치·관리하므로 이 저장소에 두지 않는다.
 
+## 설치
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JunHyung1206/agent-harness/main/install.sh | bash
+```
+
+`install.sh`는 저장소를 `~/source/agent-harness`에 받거나 갱신(`git pull --ff-only`)한 뒤 `./link.sh`를 실행하고, 로컬 `~/.claude/settings.json`에 하네스 값을 합친다. 이미 받은 저장소에서는 `./install.sh`로 다시 실행해도 된다.
+
 ## 로컬 `~/.claude/settings.json`
 
-`~/.claude/settings.json`은 저장소에 두지 않고 기기마다 일반 파일로 둔다. iTerm2 같은 도구가 이 파일을 통째로 다시 쓰면서 기기 전용 훅을 넣기 때문이다. 하네스가 기대하는 값은 각 기기에서 직접 넣는다.
-
-```json
-{
-  "permissions": { "ask": ["Bash(git push *)"] },
-  "attribution": { "commit": "" },
-  "pluginConfigs": {
-    "cc-plugin-agents-md@builtin": {
-      "options": { "instructionFiles": "claude-md-and-agents-md" }
-    }
-  },
-  "deniedMcpServers": [{ "serverName": "claude.ai Google Drive" }]
-}
-```
+`~/.claude/settings.json`은 저장소에 두지 않고 기기마다 일반 파일로 둔다. iTerm2 같은 도구가 이 파일을 통째로 다시 쓰면서 기기 전용 훅을 넣기 때문이다. 하네스가 기대하는 값은 `claude/settings.harness.json`에 두고 `install.sh`가 로컬 파일에 합친다.
 
 - `permissions.ask`: `git push`는 매번 확인을 받는다.
 - `attribution.commit`: 커밋에 Claude 공동 작성자 줄을 넣지 않는다.
 - `pluginConfigs`: `CLAUDE.md`와 함께 `AGENTS.md`도 지침 파일로 읽는다.
 - `deniedMcpServers`: claude.ai Google Drive 커넥터를 막는다.
 
-`~/.claude/settings.json`이 아직 저장소의 `claude/settings.json`을 가리키는 링크인 기기에서는 이 변경을 pull하기 전에 링크를 일반 파일로 바꾼다. 먼저 pull하면 링크가 끊겨 위 설정 없이 Claude가 실행된다.
+합칠 때 객체는 키마다 합치고, 배열은 기존 항목을 두고 빠진 항목만 더한다. 그 밖의 값은 하네스 값으로 바꾸고, 하네스에 없는 키는 건드리지 않는다. `settings.harness.json`에서 값을 지워도 로컬 파일에서는 지워지지 않는다.
 
-```bash
-cp ~/.claude/settings.json ~/.claude/settings.json.tmp && mv ~/.claude/settings.json.tmp ~/.claude/settings.json
-```
+`~/.claude/settings.json`이 아직 저장소의 `claude/settings.json`을 가리키는 링크인 기기에서는 `git pull` 대신 `install.sh`를 실행한다. pull로 원본이 지워지기 전에 링크를 일반 파일로 바꾼다. 먼저 pull해서 링크가 끊겼다면 끊긴 링크를 지우고 하네스 값만으로 새로 만든다.
 
 ## 통합 스킬 사용
 

@@ -1,0 +1,10 @@
+{
+  "permissions": { "ask": ["Bash(git push *)"] },
+  "attribution": { "commit": "" },
+  "pluginConfigs": {
+    "cc-plugin-agents-md@builtin": {
+      "options": { "instructionFiles": "claude-md-and-agents-md" }
+    }
+  },
+  "deniedMcpServers": [{ "serverName": "claude.ai Google Drive" }]
+}
