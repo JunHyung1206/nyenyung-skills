@@ -15,6 +15,18 @@ Codex와 Claude Code가 함께 쓰는 개인 하네스 원본이다. 두 도구�
 
 `~/.codex/skills/.system`, Claude의 `impeccable`·`synced` 스킬과 `~/.claude/agents`는 각 도구가 설치·관리하므로 이 저장소에 두지 않는다.
 
+## 통합 스킬 사용
+
+| 요청 | 스킬 | 통합한 기존 스킬 |
+|---|---|---|
+| 문장·말투 검수 또는 구조 편집 | `writing-tone` | `writing-tone`, `simplify-docs` |
+| 웹·모바일 UI 목업 이미지 생성 | `imagegen-frontend` | `imagegen-frontend-web`, `imagegen-frontend-mobile` |
+| 지정한 시네마틱·미니멀·인더스트리얼 스타일 구현 | `frontend-style` | `gpt-taste`, `minimalist-ui`, `industrial-brutalist-ui` |
+
+웹·모바일의 세부 기준과 개별 디자인 스타일은 각 스킬의 참조 문서에서 필요한 것만 읽는다. `writing-tone`은 말투만 고치는 요청과 구조 편집 요청을 구분한다. 이미지 생성부터 구현까지 요청한 경우에는 기존 `image-to-code`를 사용한다.
+
+제품 의사결정과 공동 판단 기준은 `AGENTS.md`에서 관리하므로 `product-decisions`를 별도로 호출하지 않는다. 사용하지 않는 `deferred-code-inventory`와 `stitch-design-taste`는 등록하지 않는다. `project-context`와 Obsidian 조회·저장 스킬은 유지한다.
+
 ## 사용법
 
 - 스킬을 추가하거나 지운 뒤에는 `./link.sh`를 실행한다.

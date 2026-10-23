@@ -1,3 +1,3 @@
 interface:
-  display_name: "말투 기준과 검수"
-  short_description: "작성·퇴고의 기본 말투 기준과 함축적 표현·기계 말투 검수"
+  display_name: "글의 구조와 말투 다듬기"
+  short_description: "요청 범위에 맞춰 글의 구조·문장·말투·제목을 다듬기"

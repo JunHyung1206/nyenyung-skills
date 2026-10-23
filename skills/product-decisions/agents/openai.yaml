@@ -1,6 +1,0 @@
-interface:
-  display_name: "제품 의사결정"
-  short_description: "Clarify material product decisions"
-
-policy:
-  allow_implicit_invocation: true
