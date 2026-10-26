@@ -54,7 +54,7 @@ Prefer domain behavior close to the concept that owns the rule. Keep orchestrati
 
 Choose the smallest complete design for the current product. Split types around rules, state, or boundaries they actually own, not line counts or a catalog of DDD patterns. Compare pass-through helpers with a private method in the caller. Preserve transaction and failure boundaries, and distinguish raw data from normalized views through meaningful names. Preserve existing public behavior and data compatibility unless the request requires a change.
 
-Find discoverable facts yourself. Ask the user only when an unresolved choice materially changes product behavior, a public contract, stored data, scope, or operational risk. Ask one decision at a time, recommend the option that best fits the evidence, and continue once the consequential choice is settled. When the user explicitly wants to reason together or pressure-test the product idea beyond its domain representation, follow the shared-judgment and exploration guidance in the applicable `AGENTS.md`.
+Find discoverable facts yourself. Ask the user only when an unresolved choice materially changes product behavior, a public contract, stored data, scope, or operational risk. Ask every decision that can be answered now in one round, each with the recommended option that best fits the evidence, and continue once the consequential choice is settled. When the user explicitly wants to reason together or pressure-test the product idea beyond its domain representation, follow the shared-judgment and exploration guidance in the applicable `AGENTS.md`.
 
 ## Connect the Model to Delivery
 
