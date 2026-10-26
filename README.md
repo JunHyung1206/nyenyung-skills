@@ -69,7 +69,7 @@ python3 evals/run.py                            # 모든 케이스를 3번씩
 python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 ```
 
-- `cases.json`의 요청을 `evals/fixture/`(예약 서비스) 복사본에서 `claude -p`로 실행한다. Claude Code 세션 안이 아니라 별도 터미널에서 실행한다.
+- `cases.json`의 요청을 케이스의 `fixture` 폴더(`evals/` 기준 경로) 복사본에서 `claude -p`로 실행한다. 지정하지 않으면 `evals/fixture/`(예약 서비스)를, 글쓰기 케이스는 `evals/fixtures/shop-backend/`(문서 초안)를 쓴다. Claude Code 세션 안이 아니라 별도 터미널에서 실행한다.
 - 현재 `~/.claude` 설정을 그대로 쓰므로 `./link.sh --check`가 통과한 상태에서 돌린다.
 - 실행 전에 케이스별 결과를 먼저 예측해 둔다. 예측과 다른 결과가 지침을 아직 이해하지 못한 부분이다.
 

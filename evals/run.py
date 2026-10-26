@@ -23,10 +23,11 @@ EVALS = pathlib.Path(__file__).resolve().parent
 ALLOWED_TOOLS = "Read,Glob,Grep,Edit,Write,Skill"
 TIMEOUT_SECONDS = 900
 KOREAN_MIN_RATIO = 0.5
+DEFAULT_FIXTURE = "fixture"
 
 
-def prepare_fixture(work):
-    shutil.copytree(EVALS / "fixture", work)
+def prepare_fixture(source, work):
+    shutil.copytree(source, work)
     git = ["git", "-c", "user.name=eval", "-c", "user.email=eval@example.com", "-c", "core.hooksPath=/dev/null"]
     subprocess.run(git + ["init", "-q"], cwd=work, check=True)
     subprocess.run(git + ["add", "."], cwd=work, check=True)
@@ -34,9 +35,12 @@ def prepare_fixture(work):
 
 
 def run_once(case, model):
+    fixture = case.get("fixture", DEFAULT_FIXTURE)
     with tempfile.TemporaryDirectory() as tmp:
-        work = pathlib.Path(tmp) / "roomescape"
-        prepare_fixture(work)
+        # 작업 폴더 이름은 모델이 보는 경로에 드러난다. 기존 케이스는 roomescape를 유지한다.
+        name = "roomescape" if fixture == DEFAULT_FIXTURE else pathlib.Path(fixture).name
+        work = pathlib.Path(tmp) / name
+        prepare_fixture(EVALS / fixture, work)
         command = [
             "claude", "-p", case["prompt"],
             "--output-format", "stream-json", "--verbose",
@@ -177,6 +181,10 @@ def main():
         if unknown:
             sys.exit("알 수 없는 케이스: {}".format(", ".join(sorted(unknown))))
         cases = [c for c in cases if c["id"] in args.case]
+    missing = sorted({c.get("fixture", DEFAULT_FIXTURE) for c in cases
+                      if not (EVALS / c.get("fixture", DEFAULT_FIXTURE)).is_dir()})
+    if missing:
+        sys.exit("fixture 폴더가 없다: {}".format(", ".join(missing)))
 
     out_dir = EVALS / "results" / datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True)
