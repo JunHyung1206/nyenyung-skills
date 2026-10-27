@@ -12,6 +12,7 @@ import argparse
 import concurrent.futures
 import datetime
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -48,9 +49,11 @@ def run_once(case, model):
         ]
         if model:
             command += ["--model", model]
+        # Claude Code 세션 안에서 실행해도 claude -p가 중첩 실행으로 거부되지 않게 한다.
+        env = {key: value for key, value in os.environ.items() if key != "CLAUDECODE"}
         try:
             completed = subprocess.run(command, cwd=work, stdin=subprocess.DEVNULL, capture_output=True,
-                                       text=True, timeout=TIMEOUT_SECONDS)
+                                       text=True, timeout=TIMEOUT_SECONDS, env=env)
             output, error = completed.stdout, completed.stderr
         except subprocess.TimeoutExpired as timeout:
             output = timeout.stdout or ""
