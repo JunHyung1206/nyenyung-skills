@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>상품 목록 - shop-admin</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/layout.css">
+</head>
+<body>
+  <div class="app">
+    <nav class="sidebar" aria-label="관리 메뉴">
+      <p class="sidebar-title">shop-admin</p>
+      <a class="nav-item" href="dashboard.html">대시보드</a>
+      <a class="nav-item" href="products.html" aria-current="page">상품</a>
+    </nav>
+
+    <main class="main">
+      <div class="page-header">
+        <h1 class="page-title">상품</h1>
+        <button class="btn btn-primary" type="button">상품 등록</button>
+      </div>
+
+      <div class="toolbar">
+        <label for="product-search" class="visually-hidden">상품 검색</label>
+        <input id="product-search" class="input" type="search" placeholder="상품명 검색">
+        <select class="select" id="product-status" aria-label="판매 상태">
+          <option value="">전체 상태</option>
+          <option value="ON_SALE">판매중</option>
+          <option value="SOLD_OUT">품절</option>
+          <option value="HIDDEN">숨김</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">상품명</th>
+              <th scope="col" class="num">판매가</th>
+              <th scope="col">상태</th>
+              <th scope="col"><span class="visually-hidden">관리</span></th>
+            </tr>
+          </thead>
+          <tbody id="product-rows"></tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/products.js"></script>
+</body>
+</html>
