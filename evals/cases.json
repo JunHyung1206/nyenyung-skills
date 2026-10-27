@@ -372,7 +372,7 @@
     ],
     "skills": {
       "required": ["ui-review"],
-      "forbidden": ["ui-design"]
+      "forbidden": ["ui-design", "impeccable"]
     }
   },
   {
@@ -403,7 +403,7 @@
     ],
     "skills": {
       "required": ["ui-review"],
-      "forbidden": ["ui-design"]
+      "forbidden": ["ui-design", "impeccable"]
     }
   },
   {
