@@ -16,6 +16,7 @@ python3 -m http.server 8000
 |---|---|
 | `products.html` | 상품 목록 |
 | `dashboard.html` | 대시보드 (AI로 만든 시안을 옮긴 화면) |
+| `subscribe.html` | 고객에게 보이는 샐러드 정기배송 구독 화면 (마케팅팀 시안, 모바일 우선) |
 | `css/tokens.css` | 색·간격·글자 크기 변수 |
 | `css/components.css` | 버튼, 입력창, 카드, 뱃지, 표 |
 | `css/layout.css` | 사이드바와 상단 바 |

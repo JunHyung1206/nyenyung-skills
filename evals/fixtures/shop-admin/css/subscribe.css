@@ -1,0 +1,137 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: 400 var(--font-size-md) / 1.5 var(--font-family);
+}
+
+.subscribe {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4);
+}
+
+.urgency {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-size: var(--font-size-sm);
+}
+
+.plan {
+  margin-bottom: var(--space-5);
+}
+
+.plan-name {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-xl);
+}
+
+.plan-desc {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-secondary);
+}
+
+.plan-price {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+  font-weight: 700;
+}
+
+.plan-price-old {
+  margin-right: var(--space-2);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-md);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
+.plan-trial {
+  margin: var(--space-1) 0 0;
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.form-title {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-lg);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.btn-block {
+  width: 100%;
+  height: 48px;
+  font-size: var(--font-size-lg);
+}
+
+.fine-print {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.modal[hidden] {
+  display: none;
+}
+
+.modal-box {
+  position: relative;
+  width: min(360px, calc(100% - 32px));
+  padding: var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  text-align: center;
+}
+
+.modal-close {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-lg);
+  cursor: pointer;
+}
+
+.leave-decline {
+  display: block;
+  margin-top: var(--space-3);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-xs);
+}
