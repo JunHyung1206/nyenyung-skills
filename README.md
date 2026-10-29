@@ -32,7 +32,8 @@ git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harne
 - 스킬을 추가하거나 지운 뒤에는 `./link.sh`를 다시 실행한다. 지운 스킬을 가리키던 링크도 이때 지운다.
 - `CODEX_HOME`이나 `CLAUDE_CONFIG_DIR`이 설정돼 있으면 `~/.codex`·`~/.claude` 대신 그 경로에 연결한다.
 - `claude/CLAUDE.md`는 `@../AGENTS.md`로 저장소의 `AGENTS.md`를 불러온다. Claude는 이 경로를 링크 위치(`~/.claude`)가 아니라 링크가 가리키는 실제 파일 위치를 기준으로 찾는다. `@` 경로 안의 환경 변수는 풀지 않는다.
-- `~/.codex/skills/.system`, Claude의 `impeccable`·`synced` 스킬, `~/.claude/agents`는 각 도구가 설치·관리하므로 이 저장소에 두지 않는다.
+- `~/.codex/skills/.system`, Claude의 `synced` 스킬, `~/.claude/agents`는 각 도구가 설치·관리하므로 이 저장소에 두지 않는다.
+- 외부 `impeccable` 스킬(`~/.agents/skills/impeccable`)은 `frontend`와 맡는 요청이 겹쳐 잘못 호출되므로 `~/.claude/skills`에 링크하지 않는다. 다시 쓰려면 `ln -s ../../.agents/skills/impeccable ~/.claude/skills/impeccable`로 링크한다.
 
 ## Claude settings.json
 
