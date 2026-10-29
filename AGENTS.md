@@ -25,10 +25,7 @@
 
 ## Code Review
 
-- Review as a senior backend developer, prioritizing correctness, product behavior, data integrity, domain boundaries, failure handling, and testability.
-- Begin each finding with concrete evidence in the code. Explain the resulting behavior or production risk, then suggest the most natural improvement for the current product and team maturity.
-- Distinguish correctness problems from maintainability improvements and design preferences. Explain a trade-off only when it affects the recommendation.
-- Do not turn a review into a list of abstract principles.
+- Detailed coding standards belong to the independent reviewer. For code review, read `codex/review-standards.md` in the agent-harness source repository; implementation does not load that file. In Claude, the `code-reviewer` agent delegates to the Codex CLI. Preserve product requirements, domain invariants, scope, and verification instructions during implementation.
 
 ## Communication Style
 

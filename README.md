@@ -92,3 +92,15 @@ python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 ### 케이스 작성
 
 행동마다 그 규칙이 적용돼야 하는 요청과 적용되면 안 되는 대조군 요청을 함께 둔다. 한쪽만 고치면 다른 쪽이 깨질 수 있다.
+
+## Claude 구현과 Codex 리뷰
+
+Claude의 `code-reviewer`는 `codex/review.py`로 별도 Codex 세션을 호출한다. 상세 기준은 `codex/review-standards.md`에만 두고 구현 중에는 읽지 않는다. Codex는 `read-only` sandbox에서 검토하고, 수정·테스트는 메인 Claude가 수행한다. 기존 위험 변경의 리뷰 호출 조건을 유지한다.
+
+```bash
+python3 ~/source/agent-harness/codex/review.py --cwd /path/to/repo --request '요청한 동작과 완료 기준' --uncommitted
+```
+
+브랜치 변경은 `--uncommitted` 대신 `--base main`으로 검토한다. Codex CLI 설치와 로그인이 필요하다. 성공 종료는 리뷰 실행 완료이며 무지적이나 테스트 통과를 의미하지 않는다. 실행 오류·한도 초과는 미검증으로 처리한다. 코딩 기준은 전역 Codex 설정으로 옮기지 않아 일반 구현 대화에 주입되지 않게 한다.
+
+리뷰 호출은 `--ignore-user-config`로 개인 Codex 설정을 읽지 않아 개인 MCP 설정을 가져오지 않는다. 인증은 기존 로그인을 사용하고, 모델·추론 설정은 Codex 기본값을 사용한다.

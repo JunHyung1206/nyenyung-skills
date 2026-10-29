@@ -1,0 +1,88 @@
+import contextlib
+import importlib.util
+import io
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("codex_review", Path(__file__).with_name("review.py"))
+review = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(review)
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ReviewTests(unittest.TestCase):
+    def invoke(self, extra, execute):
+        with patch.object(sys, "argv", ["review.py", "--cwd", str(ROOT), "--request", "기존 동작을 유지한다", *extra]), \
+                patch.object(review.subprocess, "run", side_effect=execute):
+            return review.main()
+
+    def test_working_tree_review_uses_separate_read_only_session_and_standards(self):
+        real_run = subprocess.run
+        captured = {}
+
+        def execute(command, **kwargs):
+            if command[0] != "codex":
+                return real_run(command, **kwargs)
+            captured.update(command=command, prompt=kwargs["input"])
+            return subprocess.CompletedProcess(command, 0)
+
+        self.assertEqual(self.invoke(["--uncommitted"], execute), 0)
+        self.assertIn("--ignore-user-config", captured["command"])
+        for feature in ("apps", "plugins", "hooks"):
+            self.assertIn(feature, captured["command"])
+        self.assertEqual(captured["command"][captured["command"].index("--sandbox") + 1], "read-only")
+        self.assertIn("untracked", captured["prompt"])
+        self.assertIn("기존 동작을 유지한다", captured["prompt"])
+        self.assertIn(review.STANDARDS.read_text(), captured["prompt"])
+
+    def test_base_ref_is_resolved_to_commit_before_building_prompt(self):
+        real_run = subprocess.run
+        prompts = []
+
+        def execute(command, **kwargs):
+            if command[0] != "codex":
+                return real_run(command, **kwargs)
+            prompts.append(kwargs["input"])
+            return subprocess.CompletedProcess(command, 0)
+
+        self.assertEqual(self.invoke(["--base", "HEAD"], execute), 0)
+        sha = real_run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+        self.assertIn(sha, prompts[0])
+
+    def test_invalid_ref_never_starts_codex(self):
+        real_run = subprocess.run
+        commands = []
+
+        def execute(command, **kwargs):
+            commands.append(command[0])
+            return real_run(command, **kwargs)
+
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.invoke(["--base", "refs/heads/missing-review-test-ref"], execute)
+        self.assertNotIn("codex", commands)
+
+    def test_codex_failure_is_propagated(self):
+        real_run = subprocess.run
+
+        def execute(command, **kwargs):
+            return subprocess.CompletedProcess(command, 7) if command[0] == "codex" else real_run(command, **kwargs)
+
+        self.assertEqual(self.invoke(["--uncommitted"], execute), 7)
+
+    def test_missing_codex_is_reported_as_failure(self):
+        real_run = subprocess.run
+
+        def execute(command, **kwargs):
+            if command[0] == "codex":
+                raise FileNotFoundError()
+            return real_run(command, **kwargs)
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.invoke(["--uncommitted"], execute), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
