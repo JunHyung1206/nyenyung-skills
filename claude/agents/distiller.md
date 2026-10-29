@@ -23,6 +23,7 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 3. `memory_dir/knowledge/pitfalls.md`와 `decisions.md`를 읽는다. 없으면 만든다.
 4. 후보마다 기준에 맞는지 판단한다. 맞으면 새 항목으로 더하거나 기존 항목에 근거를 붙이고, 맞지 않으면 버린다.
 5. 쓰기 직전에 대상 경로의 실제 위치가 `memory_dir` 아래인지 확인한다. Git 저장소 안이거나 symlink가 다른 곳을 가리키면 쓰지 않는다.
+6. 추가·변경한 항목마다 사용자 원문(`user_quote`), 기록 파일명(`record`), 실제 저장된 항목의 1-based 줄 번호(`line`)를 JSON으로 준비하고 `python3 ~/.claude/skills/project-context/scripts/verify_knowledge.py --cwd <checkout> --input <JSON 파일>`로 검증한다. JSON은 임시 파일로 만들고 검증 뒤 지운다. 전체 transcript나 knowledge 파일을 보내지 않는다. `의미 변경`이면 원문에 맞게 수정 후 해당 항목을 한 번 더 검증한다. 재검증에도 보존이 확인되지 않으면 미해결로 메인에 전달한다. `불확실`이면 맥락과 원문을 다시 확인하고 해소되지 않은 항목을 메인에 전달한다. API 키 부재·권한 거부·API 오류는 미검증으로 전달하며 통과로 대체하지 않는다.
 
 ## 돌려줄 것
 
@@ -31,3 +32,4 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 - 더한 항목, 근거를 붙인 항목, 버린 후보와 이유
 - 규칙 후보(같은 pitfall에 근거가 두 번 이상 붙은 항목)
 - 바꾼 파일 경로
+- 항목별 의미 보존·의미 변경·불확실·미검증 결과. Jev 판정은 검토 보조이며 원문을 덮어쓰는 권한이 아니다.

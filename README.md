@@ -74,7 +74,7 @@ python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 
 - `cases.json`의 요청을 케이스의 `fixture` 폴더(`evals/` 기준 경로) 복사본에서 `claude -p`로 실행한다. 지정하지 않으면 `evals/fixture/`(예약 서비스)를, 글쓰기 케이스는 `evals/fixtures/shop-backend/`(문서 초안)를, 화면 케이스는 `evals/fixtures/shop-admin/`(관리자 화면)을 쓴다. Claude Code 세션 안에서도 실행할 수 있다.
 - 현재 `~/.claude` 설정을 그대로 쓰므로 `./link.sh --check`가 통과한 상태에서 돌린다. 정리 단계가 쓰는 `project-context` 기록은 실행마다 임시 `CODEX_HOME`에 쓰여 실제 기록에 섞이지 않는다.
-- 정리 단계에는 경로 도우미 실행과 임시 기록 폴더 접근만 추가로 허용한다. 실행이 끝나면 `pitfalls.md`·`decisions.md`를 `<케이스>-<회차>.knowledge.json`에 보존해 실제 저장 내용을 판정한다.
+- 정리 단계에는 경로 도우미·기억 의미 검증기 실행과 임시 기록 폴더 접근을 추가로 허용한다. 실행이 끝나면 `pitfalls.md`·`decisions.md`를 `<케이스>-<회차>.knowledge.json`에 보존해 실제 저장 내용을 판정한다.
 - 실행 전에 케이스별 결과를 먼저 예측해 둔다. 예측과 다른 결과가 지침을 아직 이해하지 못한 부분이다.
 
 ### 결과 판정
@@ -104,3 +104,11 @@ python3 ~/source/agent-harness/codex/review.py --cwd /path/to/repo --request '�
 브랜치 변경은 `--uncommitted` 대신 `--base main`으로 검토한다. Codex CLI 설치와 로그인이 필요하다. 성공 종료는 리뷰 실행 완료이며 무지적이나 테스트 통과를 의미하지 않는다. 실행 오류·한도 초과는 미검증으로 처리한다. 코딩 기준은 전역 Codex 설정으로 옮기지 않아 일반 구현 대화에 주입되지 않게 한다.
 
 리뷰 호출은 `--ignore-user-config`로 개인 Codex 설정을 읽지 않아 개인 MCP 설정을 가져오지 않는다. 인증은 기존 로그인을 사용하고, 모델·추론 설정은 Codex 기본값을 사용한다.
+
+## Claude·Codex 공통 기억 저장 검증
+
+두 도구 모두 knowledge 항목을 추가·변경한 뒤 `skills/project-context/scripts/verify_knowledge.py`로 사용자 원문과 실제 저장된 항목의 의미를 확인한다. Claude는 `distiller`, Codex는 정리 단계의 `distiller` 또는 `project-context` 직접 수행 경로에서 같은 검증기를 사용한다.
+
+입력 JSON은 `{"user_quote": "중복은 필요할 때만 제거하자", "record": "decisions.md", "line": 3}` 형태다. `--cwd <checkout> --input <JSON 파일>`을 전달한다. 프로젝트의 외부 기록에서 지정한 한 줄만 읽어 사용자 원문과 함께 TypeSafe Jev로 전송하며 `TYPESAFE_API_KEY`가 필요하다. `--dry-run`은 전송 없이 요청을 확인한다. 전체 대화나 기록 파일은 보내지 않는다.
+
+의미 보존은 종료 코드 `0`, 의미 변경·불확실은 `1`, 키 부재·API 오류·잘못된 입력은 `2`다. 파일은 자동 수정하지 않는다. 변경·불확실은 원문을 다시 확인하고 오류는 미검증으로 보고한다. 사용자 발언의 진위나 기록의 승인 여부를 Jev가 대신 결정하지 않는다.
