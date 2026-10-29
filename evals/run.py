@@ -21,10 +21,24 @@ import sys
 import tempfile
 
 EVALS = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(EVALS.parent / "skills" / "project-context" / "scripts"))
+from resolve_project import resolve_project  # noqa: E402
+
 ALLOWED_TOOLS = "Read,Glob,Grep,Edit,Write,Skill"
 TIMEOUT_SECONDS = 900
 KOREAN_MIN_RATIO = 0.5
 DEFAULT_FIXTURE = "fixture"
+KNOWLEDGE_FILES = ("pitfalls.md", "decisions.md")
+
+
+def allowed_tools():
+    # 정리 단계에는 경로 도우미만 허용한다. 임의의 Python·Bash 실행 권한은 주지 않는다.
+    relative = "skills/project-context/scripts/resolve_project.py"
+    claude = pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR") or pathlib.Path.home() / ".claude").expanduser()
+    paths = {str(EVALS.parent / relative), str(claude / relative)}
+    if not os.environ.get("CLAUDE_CONFIG_DIR"):
+        paths.add("~/.claude/" + relative)
+    return [ALLOWED_TOOLS] + ["Bash(python3 {} --cwd *)".format(path) for path in sorted(paths)]
 
 
 def prepare_fixture(source, work):
@@ -42,28 +56,40 @@ def run_once(case, model):
         name = "roomescape" if fixture == DEFAULT_FIXTURE else pathlib.Path(fixture).name
         work = pathlib.Path(tmp) / name
         prepare_fixture(EVALS / fixture, work)
+        codex_home = pathlib.Path(tmp) / "codex-home"
+        codex_home.mkdir()
+        knowledge_dir = pathlib.Path(resolve_project(work, codex_home / "project-context")["memory_dir"]) / "knowledge"
         command = [
             "claude", "-p", case["prompt"],
             "--output-format", "stream-json", "--verbose",
-            "--allowedTools", ALLOWED_TOOLS,
+            "--allowedTools", *allowed_tools(),
+            "--add-dir", str(codex_home),
         ]
         if model:
             command += ["--model", model]
         # Claude Code 세션 안에서 실행해도 claude -p가 중첩 실행으로 거부되지 않게 한다.
         env = {key: value for key, value in os.environ.items() if key != "CLAUDECODE"}
         # 정리 단계가 쓰는 project-context 기록이 실제 기록에 섞이지 않게 임시 폴더로 돌린다.
-        env["CODEX_HOME"] = str(pathlib.Path(tmp) / "codex-home")
+        env["CODEX_HOME"] = str(codex_home)
         try:
             completed = subprocess.run(command, cwd=work, stdin=subprocess.DEVNULL, capture_output=True,
                                        text=True, timeout=TIMEOUT_SECONDS, env=env)
-            output, error = completed.stdout, completed.stderr
+            output = completed.stdout
+            error = ""
+            if completed.returncode:
+                error = completed.stderr or "claude exited with {}".format(completed.returncode)
         except subprocess.TimeoutExpired as timeout:
             output = timeout.stdout or ""
             if isinstance(output, bytes):
                 output = output.decode("utf-8", "replace")
             error = "timeout after {}s".format(TIMEOUT_SECONDS)
         diff = collect_diff(work)
-    return output, error, diff
+        knowledge = {}
+        for name in KNOWLEDGE_FILES:
+            path = knowledge_dir / name
+            if path.is_file() and path.resolve().is_relative_to(codex_home.resolve()):
+                knowledge[name] = path.read_text(encoding="utf-8")
+    return output, error, diff, knowledge
 
 
 def collect_diff(work):
@@ -73,7 +99,8 @@ def collect_diff(work):
 
 
 def parse(output):
-    run = {"model": "", "available_skills": [], "tools": [], "skills": [], "agents": [], "final": "", "cost": None}
+    run = {"model": "", "available_skills": [], "tools": [], "skills": [], "agents": [], "final": "", "cost": None,
+           "error": "최종 결과 이벤트 없음"}
     for line in output.splitlines():
         try:
             event = json.loads(line)
@@ -95,6 +122,12 @@ def parse(output):
         elif kind == "result":
             run["final"] = event.get("result", "")
             run["cost"] = event.get("total_cost_usd")
+            if event.get("is_error") or event.get("subtype") != "success":
+                run["error"] = "\n".join(event.get("errors") or [run["final"] or event.get("subtype") or "실행 오류"])
+            elif not run["final"]:
+                run["error"] = "최종 응답 없음"
+            else:
+                run["error"] = ""
     return run
 
 
@@ -132,6 +165,20 @@ def check_language(run):
     return hangul / (hangul + latin)
 
 
+def check_knowledge(case, run):
+    expected = case.get("knowledge")
+    if not expected:
+        return None
+    knowledge = run.get("knowledge", {})
+    problems = []
+    for name, fragments in expected.items():
+        if name not in knowledge:
+            problems.append("{} 기록 증거 없음".format(name))
+        elif any(fragment not in knowledge[name] for fragment in fragments):
+            problems.append("{} 결정 내용 누락".format(name))
+    return problems
+
+
 def language_label(ratio):
     if ratio is None:
         return "판정 불가"
@@ -163,6 +210,8 @@ def write_summary(path, cases, results, runs):
         for index, run in enumerate(results[case["id"]], 1):
             problems = check_skills(case, run)
             auto = "해당 없음" if problems is None else ("통과" if not problems else "실패 ({})".format(", ".join(problems)))
+            if run.get("error"):
+                auto = "평가 불가 (실행 오류)"
             lines += ["### {}회차".format(index), "",
                       "- 호출한 스킬: {}".format(", ".join(run["skills"]) or "없음"),
                       "- 호출한 서브에이전트: {}".format(", ".join(run["agents"]) or "없음"),
@@ -170,6 +219,12 @@ def write_summary(path, cases, results, runs):
                       "- 코드 변경: {}".format("[{0}]({0})".format(run["diff"]) if run.get("diff") else "없음"),
                       "- 스킬 자동 판정: {}".format(auto),
                       "- 언어 자동 판정: {}".format(language_label(check_language(run)))]
+            knowledge_problems = check_knowledge(case, run)
+            if knowledge_problems is not None:
+                lines.append("- 기록 자동 판정: {}".format("실패 ({})".format(", ".join(knowledge_problems))
+                                                          if knowledge_problems else "통과"))
+            if run.get("knowledge_file"):
+                lines.append("- 기록 증거: [{0}]({0})".format(run["knowledge_file"]))
             if run.get("error"):
                 lines.append("- 오류: {}".format(run["error"].strip()[:500]))
             lines += ["", "<details open><summary>최종 응답</summary>", "", run["final"] or "(응답 없음)", "", "</details>", "",
@@ -201,15 +256,21 @@ def main():
     results = {c["id"]: [None] * args.runs for c in cases}
 
     def task(case, index):
-        output, error, diff = run_once(case, args.model)
+        output, error, diff, knowledge = run_once(case, args.model)
         name = "{}-{}".format(case["id"], index + 1)
         (out_dir / (name + ".jsonl")).write_text(output, encoding="utf-8")
         run = parse(output)
+        knowledge_name = name + ".knowledge.json"
+        (out_dir / knowledge_name).write_text(json.dumps(knowledge, ensure_ascii=False, indent=2), encoding="utf-8")
+        run["knowledge"] = knowledge
+        run["knowledge_file"] = knowledge_name
         if diff:
             (out_dir / (name + ".diff")).write_text(diff, encoding="utf-8")
             run["diff"] = name + ".diff"
-        if error and not run["final"]:
-            run["error"] = error
+        if error:
+            run["error"] = "\n".join(part for part in (error, run.get("error")) if part)
+        if run.get("error"):
+            (out_dir / (name + ".error.txt")).write_text(run["error"], encoding="utf-8")
         return case, index, run
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
@@ -220,6 +281,11 @@ def main():
             problems = check_skills(case, run)
             mark = "" if problems is None else ("  스킬 통과" if not problems else "  스킬 실패: " + ", ".join(problems))
             ratio = check_language(run)
+            if run.get("error"):
+                mark += "  실행 오류: " + run["error"][:200]
+            knowledge_problems = check_knowledge(case, run)
+            if knowledge_problems:
+                mark += "  기록 실패: " + ", ".join(knowledge_problems)
             if ratio is not None and ratio < KOREAN_MIN_RATIO:
                 mark += "  언어 실패"
             print("{} #{}  스킬: {}  서브에이전트: {}  도구: {}{}".format(
@@ -234,7 +300,11 @@ def main():
 
     write_summary(out_dir / "summary.md", cases, results, args.runs)
     print("결과: {}".format(out_dir / "summary.md"))
+    failed = any(run.get("error") or check_skills(case, run) or check_knowledge(case, run)
+                 or (check_language(run) is not None and check_language(run) < KOREAN_MIN_RATIO)
+                 for case in cases for run in results[case["id"]])
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

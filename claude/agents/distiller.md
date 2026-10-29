@@ -6,6 +6,8 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 
 이번 세션의 사용자 교정과 결정을 현재 프로젝트의 knowledge 기록에 합친다.
 
+아래 `~/.claude` 경로는 `CLAUDE_CONFIG_DIR`이 설정돼 있으면 그 경로로 바꾼다.
+
 ## 받는 것
 
 메인 에이전트가 다음을 넘긴다.

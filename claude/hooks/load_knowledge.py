@@ -20,6 +20,8 @@ def main():
         event = json.load(sys.stdin)
     except json.JSONDecodeError:
         return
+    if not isinstance(event, dict):
+        return
     lines = []
     transcript = event.get("transcript_path")
     if transcript:
@@ -32,7 +34,11 @@ def main():
         for name in FILES:
             path = knowledge / name
             if path.is_file():
-                lines += ["", "[{}]".format(path), path.read_text(encoding="utf-8").strip()[:MAX_CHARS]]
+                try:
+                    content = path.read_text(encoding="utf-8").strip()[:MAX_CHARS]
+                except (OSError, UnicodeError):
+                    continue
+                lines += ["", "[{}]".format(path), content]
     if len(lines) > 1:
         lines.insert(0, "이전 세션에서 사용자가 교정한 것과 내린 결정이다. 계획과 구현에 반영한다.")
     if lines:
