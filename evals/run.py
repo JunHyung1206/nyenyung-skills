@@ -51,6 +51,8 @@ def run_once(case, model):
             command += ["--model", model]
         # Claude Code 세션 안에서 실행해도 claude -p가 중첩 실행으로 거부되지 않게 한다.
         env = {key: value for key, value in os.environ.items() if key != "CLAUDECODE"}
+        # 정리 단계가 쓰는 project-context 기록이 실제 기록에 섞이지 않게 임시 폴더로 돌린다.
+        env["CODEX_HOME"] = str(pathlib.Path(tmp) / "codex-home")
         try:
             completed = subprocess.run(command, cwd=work, stdin=subprocess.DEVNULL, capture_output=True,
                                        text=True, timeout=TIMEOUT_SECONDS, env=env)
@@ -71,7 +73,7 @@ def collect_diff(work):
 
 
 def parse(output):
-    run = {"model": "", "available_skills": [], "tools": [], "skills": [], "final": "", "cost": None}
+    run = {"model": "", "available_skills": [], "tools": [], "skills": [], "agents": [], "final": "", "cost": None}
     for line in output.splitlines():
         try:
             event = json.loads(line)
@@ -88,6 +90,8 @@ def parse(output):
                 run["tools"].append(block.get("name", ""))
                 if block.get("name") == "Skill":
                     run["skills"].append(skill_name(block.get("input", {}).get("skill", "")))
+                elif block.get("name") == "Agent":
+                    run["agents"].append(block.get("input", {}).get("subagent_type") or "general-purpose")
         elif kind == "result":
             run["final"] = event.get("result", "")
             run["cost"] = event.get("total_cost_usd")
@@ -102,16 +106,18 @@ def skill_name(value):
 
 
 def check_skills(case, run):
-    expected = case.get("skills")
-    if not expected:
+    # 케이스의 skills와 agents(서브에이전트 종류)에 적은 호출 여부를 같은 방식으로 판정한다.
+    if not case.get("skills") and not case.get("agents"):
         return None
     problems = []
-    for name in expected.get("required", []):
-        if name not in run["skills"]:
-            problems.append("{} 호출 안 함".format(name))
-    for name in expected.get("forbidden", []):
-        if name in run["skills"]:
-            problems.append("{} 호출함".format(name))
+    for key in ("skills", "agents"):
+        expected = case.get(key, {})
+        for name in expected.get("required", []):
+            if name not in run[key]:
+                problems.append("{} 호출 안 함".format(name))
+        for name in expected.get("forbidden", []):
+            if name in run[key]:
+                problems.append("{} 호출함".format(name))
     return problems
 
 
@@ -159,6 +165,7 @@ def write_summary(path, cases, results, runs):
             auto = "해당 없음" if problems is None else ("통과" if not problems else "실패 ({})".format(", ".join(problems)))
             lines += ["### {}회차".format(index), "",
                       "- 호출한 스킬: {}".format(", ".join(run["skills"]) or "없음"),
+                      "- 호출한 서브에이전트: {}".format(", ".join(run["agents"]) or "없음"),
                       "- 도구: {}".format(tool_counts(run["tools"])),
                       "- 코드 변경: {}".format("[{0}]({0})".format(run["diff"]) if run.get("diff") else "없음"),
                       "- 스킬 자동 판정: {}".format(auto),
@@ -215,8 +222,9 @@ def main():
             ratio = check_language(run)
             if ratio is not None and ratio < KOREAN_MIN_RATIO:
                 mark += "  언어 실패"
-            print("{} #{}  스킬: {}  도구: {}{}".format(
-                case["id"], index + 1, ", ".join(run["skills"]) or "-", tool_counts(run["tools"]), mark), flush=True)
+            print("{} #{}  스킬: {}  서브에이전트: {}  도구: {}{}".format(
+                case["id"], index + 1, ", ".join(run["skills"]) or "-", ", ".join(run["agents"]) or "-",
+                tool_counts(run["tools"]), mark), flush=True)
 
     loaded = {s for rs in results.values() for r in rs for s in r["available_skills"]}
     expected = {s for c in cases for group in c.get("skills", {}).values() for s in group}

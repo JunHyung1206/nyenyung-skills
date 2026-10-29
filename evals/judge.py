@@ -28,7 +28,7 @@ NO = 0.3
 
 def is_skill_criterion(case, text):
     # 스킬 호출 기준은 run.py의 check_skills가 정확히 판정한다. Jev는 이 기준에 중간 값을 자주 낸다.
-    names = [name for group in case.get("skills", {}).values() for name in group]
+    names = [name for key in ("skills", "agents") for group in case.get(key, {}).values() for name in group]
     return text.endswith(("호출한다", "호출하지 않는다")) and any(name in text for name in names)
 
 

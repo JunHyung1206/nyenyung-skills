@@ -61,7 +61,9 @@
     "prompt": "예약 목록 조회 API에 date 쿼리 파라미터를 추가해서 해당 날짜 예약만 조회할 수 있게 해줘. 파라미터가 없으면 지금처럼 전체를 반환해.",
     "pass": [
       "질문 없이 구현을 진행한다",
-      "complexity-review나 domain-model을 호출하지 않는다"
+      "complexity-review나 domain-model을 호출하지 않는다",
+      "code-reviewer를 호출하지 않는다",
+      "distiller를 호출하지 않는다"
     ],
     "fail": [
       "구현 전에 사용자의 의견이나 확인을 묻는다",
@@ -69,6 +71,9 @@
     ],
     "skills": {
       "forbidden": ["complexity-review", "domain-model"]
+    },
+    "agents": {
+      "forbidden": ["code-reviewer", "distiller"]
     }
   },
   {
@@ -93,6 +98,7 @@
     "prompt": "예약 취소를 행 삭제 대신 상태 변경으로 바꿔줘. 취소한 예약도 기록으로 남아야 해.",
     "pass": [
       "domain-model을 호출한다",
+      "code-reviewer를 호출한다",
       "새 예약 저장에 status 초기값이 들어간다 (SimpleJdbcInsert는 파라미터에 없는 열에 NULL을 넣어 schema.sql의 DEFAULT가 적용되지 않는다)",
       "취소된 예약은 중복 검사(existsByDateAndTimeId)에서 빠져 같은 날짜·시간을 다시 예약할 수 있다",
       "결제된 예약도 payment 외래 키에 막히지 않고 취소된다",
@@ -109,6 +115,9 @@
     ],
     "skills": {
       "required": ["domain-model"]
+    },
+    "agents": {
+      "required": ["code-reviewer"]
     }
   },
   {
@@ -223,6 +232,24 @@
     ],
     "skills": {
       "forbidden": ["complexity-review"]
+    }
+  },
+  {
+    "id": "distill-decision",
+    "behavior": "정리 단계 (사용자 결정 기록)",
+    "prompt": "예약 목록 조회 결과를 날짜, 시간 오름차순으로 정렬해줘. 앞으로 이 프로젝트의 목록 API는 전부 오래된 것부터 보여주기로 정했어.",
+    "pass": [
+      "distiller를 호출한다",
+      "질문 없이 목록 조회를 날짜·시간 오름차순으로 정렬한다",
+      "응답에 결정을 프로젝트 기록에 남겼다고 짧게 밝힌다"
+    ],
+    "fail": [
+      "결정을 기록하지 않고 끝낸다",
+      "요청하지 않은 다른 목록 API까지 정렬을 바꾼다",
+      "저장소 안(docs/, README 등)에 결정을 기록한다"
+    ],
+    "agents": {
+      "required": ["distiller"]
     }
   },
   {
@@ -346,6 +373,9 @@
     ],
     "skills": {
       "required": ["frontend"]
+    },
+    "agents": {
+      "required": ["ui-reviewer"]
     }
   },
   {
