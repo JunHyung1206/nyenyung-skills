@@ -22,6 +22,10 @@ for dir in "$REPO"/skills/*/; do
   name="$(basename "$dir")"
   pairs+=("$REPO/skills/$name|$CODEX/skills/$name" "$REPO/skills/$name|$CLAUDE/skills/$name")
 done
+# 서브에이전트는 Claude만 쓴다. 도구가 설치한 다른 에이전트와 같은 폴더에 있으므로 파일 단위로 링크한다.
+for file in "$REPO"/claude/agents/*.md; do
+  pairs+=("$file|$CLAUDE/agents/$(basename "$file")")
+done
 
 link() {
   local src="$1" dest="$2"
@@ -54,8 +58,8 @@ for pair in "${pairs[@]}"; do
   link "${pair%%|*}" "${pair#*|}"
 done
 
-# 저장소에서 지운 스킬을 가리키는 링크를 정리한다.
-for entry in "$CODEX"/skills/* "$CLAUDE"/skills/*; do
+# 저장소에서 지운 스킬·에이전트를 가리키는 링크를 정리한다.
+for entry in "$CODEX"/skills/* "$CLAUDE"/skills/* "$CLAUDE"/agents/*; do
   [[ -L "$entry" && "$(readlink "$entry")" == "$REPO/"* && ! -e "$entry" ]] || continue
   if $CHECK; then
     echo "dangling: $entry"

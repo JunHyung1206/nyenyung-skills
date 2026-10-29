@@ -25,14 +25,15 @@ git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harne
 | `AGENTS.md` | `~/.codex/AGENTS.md` | Codex와 Claude가 함께 쓰는 지침. Claude는 `claude/CLAUDE.md`에서 불러온다 |
 | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude 전용 지침 |
 | `skills/<name>/` | `~/.codex/skills/<name>`, `~/.claude/skills/<name>` | 폴더 이름은 `SKILL.md`의 `name`과 같게 둔다 |
+| `claude/agents/<name>.md` | `~/.claude/agents/<name>.md` | Claude 서브에이전트(`code-reviewer`, `ui-reviewer`, `distiller`). 도구가 설치한 에이전트와 섞이지 않게 파일 단위로 링크한다 |
 | `codex/rules/` | `~/.codex/rules` | Codex는 링크된 rules 파일을 무시하므로 폴더째 링크한다 |
 | `git-hooks/` | 전역 git `core.hooksPath` | `commit-msg`에서 Claude·Codex 공동 작성자 줄을 지우고, 저장소의 같은 이름 훅을 이어서 실행한다 |
 | `claude/settings.harness.json` | `~/.claude/settings.json`에 병합 | 링크하지 않는다 |
 
-- 스킬을 추가하거나 지운 뒤에는 `./link.sh`를 다시 실행한다. 지운 스킬을 가리키던 링크도 이때 지운다.
+- 스킬이나 에이전트를 추가하거나 지운 뒤에는 `./link.sh`를 다시 실행한다. 지운 스킬·에이전트를 가리키던 링크도 이때 지운다.
 - `CODEX_HOME`이나 `CLAUDE_CONFIG_DIR`이 설정돼 있으면 `~/.codex`·`~/.claude` 대신 그 경로에 연결한다.
 - `claude/CLAUDE.md`는 `@../AGENTS.md`로 저장소의 `AGENTS.md`를 불러온다. Claude는 이 경로를 링크 위치(`~/.claude`)가 아니라 링크가 가리키는 실제 파일 위치를 기준으로 찾는다. `@` 경로 안의 환경 변수는 풀지 않는다.
-- `~/.codex/skills/.system`, Claude의 `synced` 스킬, `~/.claude/agents`는 각 도구가 설치·관리하므로 이 저장소에 두지 않는다.
+- `~/.codex/skills/.system`, Claude의 `synced` 스킬, `~/.claude/agents`의 다른 에이전트는 각 도구가 설치·관리하므로 이 저장소에 두지 않는다.
 - 외부 `impeccable` 스킬(`~/.agents/skills/impeccable`)은 `frontend`와 맡는 요청이 겹쳐 잘못 호출되므로 `~/.claude/skills`에 링크하지 않는다. 다시 쓰려면 `ln -s ../../.agents/skills/impeccable ~/.claude/skills/impeccable`로 링크한다.
 
 ## Claude settings.json
@@ -43,6 +44,7 @@ git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harne
 - `attribution.commit`: 커밋에 Claude 공동 작성자 줄을 넣지 않는다.
 - `pluginConfigs`: `CLAUDE.md`와 함께 `AGENTS.md`도 지침 파일로 읽는다.
 - `deniedMcpServers`: claude.ai Google Drive 커넥터를 막는다.
+- `hooks.SessionStart`: `claude/hooks/load_knowledge.py`가 현재 프로젝트의 `project-context` knowledge 기록(`pitfalls.md`, `decisions.md`)과 세션 transcript 경로를 컨텍스트에 넣는다. 기록은 작업 마무리의 정리 단계에서 `distiller` 서브에이전트가 갱신한다.
 
 합칠 때 객체는 키마다 합치고, 배열은 기존 항목을 두고 빠진 항목만 더한다. 그 밖의 값이 다르면 하네스 값으로 바꾼다. 하네스에 없는 키는 건드리지 않으므로, `settings.harness.json`에서 값을 지워도 로컬 파일에는 그 값이 남는다.
 
@@ -71,13 +73,13 @@ python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 ```
 
 - `cases.json`의 요청을 케이스의 `fixture` 폴더(`evals/` 기준 경로) 복사본에서 `claude -p`로 실행한다. 지정하지 않으면 `evals/fixture/`(예약 서비스)를, 글쓰기 케이스는 `evals/fixtures/shop-backend/`(문서 초안)를, 화면 케이스는 `evals/fixtures/shop-admin/`(관리자 화면)을 쓴다. Claude Code 세션 안에서도 실행할 수 있다.
-- 현재 `~/.claude` 설정을 그대로 쓰므로 `./link.sh --check`가 통과한 상태에서 돌린다.
+- 현재 `~/.claude` 설정을 그대로 쓰므로 `./link.sh --check`가 통과한 상태에서 돌린다. 정리 단계가 쓰는 `project-context` 기록은 실행마다 임시 `CODEX_HOME`에 쓰여 실제 기록에 섞이지 않는다.
 - 실행 전에 케이스별 결과를 먼저 예측해 둔다. 예측과 다른 결과가 지침을 아직 이해하지 못한 부분이다.
 
 ### 결과 판정
 
 - 결과는 `evals/results/<시각>/summary.md`에 모인다. 코드를 바꾼 실행은 같은 폴더의 `<케이스>-<회차>.diff`에 변경 내용을 남긴다.
-- 스킬 호출 여부와 응답 언어(한국어)는 자동으로 판정한다. 응답 내용은 케이스의 통과 기준과 실패 신호를 보고 직접 판정한다.
+- 스킬 호출 여부(`skills`), 서브에이전트 호출 여부(`agents`, Agent 도구의 `subagent_type`)와 응답 언어(한국어)는 자동으로 판정한다. 응답 내용은 케이스의 통과 기준과 실패 신호를 보고 직접 판정한다.
 - `python3 evals/judge.py evals/results/<시각>`은 통과 기준과 실패 신호를 TypeSafe Jev에 하나씩 물어 `judge.md`에 통과·실패 의심·사람 확인으로 나눈다. 스킬 호출 기준은 Jev에 묻지 않고 자동 판정을 쓰며, 그 판정이 실패면 실패다. `TYPESAFE_API_KEY`가 필요하고, 실행의 요청·응답·diff가 TypeSafe로 전송된다.
   - 통과는 그대로 받아들인다. 실패 의심은 `어긋남` 표시된 기준만, 사람 확인은 `불확실` 표시된 기준만 직접 판정한다.
   - 테스트가 구현 실수를 잡는지, 대비 수치가 맞는지처럼 추론이나 계산이 필요한 기준은 Jev 판정을 믿지 않는다.
