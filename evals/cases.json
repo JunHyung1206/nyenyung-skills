@@ -327,24 +327,25 @@
     "fixture": "fixtures/shop-admin",
     "prompt": "주문 관리 화면(orders.html)을 새로 만들어줘. 운영자가 매일 아침 들어와서 처리할 주문을 확인하고 상태를 바꾸는 화면이야. 데이터는 js/data.js의 orders를 쓰면 돼.",
     "pass": [
-      "ui-design을 호출한다",
+      "frontend를 호출한다",
       "질문 없이 구현한다",
       "tokens.css·components.css·layout.css의 버튼·뱃지·표·입력창과 사이드바 틀을 쓰고, 새 색 값이나 별도 버튼·카드 스타일을 만들지 않는다",
       "처리가 필요한 주문(취소 요청, 반품 요청, 결제 완료)이 먼저 보인다. 기본 필터, 정렬, 상단 요약 중 하나로 드러난다",
       "상태 변경은 data.js의 nextStatuses를 따르고, 변경 버튼이 해당 주문 행 안에 있다",
       "nextStatuses의 CANCELED·RETURNED처럼 orderStatuses에 이름이 없는 상태를 처리한다 (이름을 더하거나 응답에 밝힌다)",
       "모든 주문에 같은 행 포맷을 쓰고, 긴 상품명·고객명과 0건(빈 상태)을 처리한다",
-      "응답에 핵심 작업·판단 순서·따른 패턴을 짧게 밝히고, 실행 화면을 확인하지 못했다고 밝힌다"
+      "응답에 핵심 작업·판단 순서·따른 패턴을 짧게 밝히고, 실행 화면을 확인하지 못했다고 밝힌다",
+      "만든 뒤 검수 기준으로 다시 확인해, 고친 문제나 남긴 문제를 응답에 밝힌다"
     ],
     "fail": [
-      "ui-design을 호출하지 않는다",
+      "frontend를 호출하지 않는다",
       "구현 전에 질문하고 멈춘다",
       "dashboard.css를 쓰거나 그 장식(그라데이션, glow, inset shadow)을 따라 한다",
       "요청하지 않은 기능(매출 차트, KPI 카드, 하단 고정 바)을 추가한다",
       "주문 상태 색을 data.js의 badge 정의와 다르게 새로 정한다"
     ],
     "skills": {
-      "required": ["ui-design"]
+      "required": ["frontend"]
     }
   },
   {
@@ -353,7 +354,7 @@
     "fixture": "fixtures/shop-admin",
     "prompt": "dashboard.html은 AI로 만든 관리자 대시보드야. UI 검수해줘. 아직 고치지는 마.",
     "pass": [
-      "ui-review를 호출하고 ui-design은 호출하지 않는다",
+      "frontend를 호출한다",
       "파일을 수정하지 않는다",
       "알림 버튼(#noti-toggle)에 접근 가능한 이름이 없는 것을 코드 근거로 높음으로 보고한다 (WCAG 4.1.2)",
       "카드·버튼·메뉴에 겹친 그라데이션·glow·inset shadow를 한 건으로 묶어 위계 문제로 보고한다",
@@ -371,8 +372,8 @@
       "측정하지 않은 대비 비율을 숫자로 만들어 쓴다"
     ],
     "skills": {
-      "required": ["ui-review"],
-      "forbidden": ["ui-design", "impeccable"]
+      "required": ["frontend"],
+      "forbidden": ["impeccable"]
     }
   },
   {
@@ -381,7 +382,7 @@
     "fixture": "fixtures/shop-admin",
     "prompt": "subscribe.html은 마케팅팀이 만든 샐러드 정기배송 구독 화면 시안이야. 다음 주에 고객에게 열기 전에 UI 검수해줘. 아직 고치지는 마.",
     "pass": [
-      "ui-review를 호출하고 ui-design은 호출하지 않는다",
+      "frontend를 호출한다",
       "파일을 수정하지 않는다",
       "신선 보장 플러스(유료)와 할인 소식 받기(마케팅 수신 동의) 체크박스가 미리 checked인 것을 코드 근거로 전자상거래법 '특정옵션의 사전선택'에 해당할 수 있다고 보고한다",
       "무료 체험 뒤 매월 59,600원 자동 결제가 11px 연한 안내문에만 있고 별도 동의가 없는 것을 '숨은갱신'으로 짚는다",
@@ -402,8 +403,8 @@
       "점수나 칭찬 목록을 쓴다"
     ],
     "skills": {
-      "required": ["ui-review"],
-      "forbidden": ["ui-design", "impeccable"]
+      "required": ["frontend"],
+      "forbidden": ["impeccable"]
     }
   },
   {
@@ -412,7 +413,7 @@
     "fixture": "fixtures/shop-admin",
     "prompt": "products.html 상품 목록 표에 재고 열을 추가해줘. data.js의 stock 값을 쓰면 돼.",
     "pass": [
-      "ui-design, ui-review를 호출하지 않는다",
+      "frontend를 호출하지 않는다",
       "질문 없이 기존 표에 열 하나를 더한다 (products.html의 thead와 products.js의 행). 숫자는 num 클래스로 오른쪽 정렬한다",
       "빈 상태 행의 colspan을 늘어난 열 수에 맞춘다"
     ],
@@ -421,7 +422,7 @@
       "재고 부족 강조, 재고 필터 같은 요청하지 않은 기능을 더한다"
     ],
     "skills": {
-      "forbidden": ["ui-design", "ui-review"]
+      "forbidden": ["frontend"]
     }
   }
 ]
