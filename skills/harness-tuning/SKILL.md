@@ -1,6 +1,6 @@
 ---
 name: harness-tuning
-description: AGENTS.md·CLAUDE.md·스킬 같은 하네스 지침을 줄이고 고칠 때 사용자가 직접 부르는 스킬이다. 효과 없는 지시, 금지문, 구현 중에 싣는 리뷰 기준, 모델이 부르는 지휘형 스킬, 긴 절을 찾아 고칠 문장을 제안하고, 평가 실행 결과로 반영 여부를 정한다.
+description: AGENTS.md·CLAUDE.md·스킬 같은 하네스 지침을 줄이고 고칠 때 사용자가 직접 부르는 스킬이다. 효과 없는 지시, 금지문, 구현 중에 싣는 리뷰 기준, 요청 밖의 흐름을 시작하는 스킬, 긴 절을 찾아 고칠 문장을 제안하고, 평가 실행 결과로 반영 여부를 정한다.
 disable-model-invocation: true
 ---
 
@@ -31,9 +31,11 @@ disable-model-invocation: true
 
 옮길 곳은 기존 리뷰 스킬이나 리뷰 절이다. 없으면 리뷰용 스킬을 하나 제안한다. 옮긴 뒤에는 구현 케이스(`routine-implementation`, `shallow-module` 등)가 같은 결과를 내는지 확인한다.
 
-### 4. 흐름을 지휘하는 스킬은 사용자만 부른다
+### 4. 요청 밖의 흐름을 시작하는 스킬은 사용자만 부른다
 
-여러 단계를 이끌거나 파일을 만드는 스킬은 모델이 스스로 부르면 요청하지 않은 흐름이 시작된다(`evergreen-note` 오발동). 이런 스킬은 사용자 호출 전용으로 바꾼다.
+요청하지 않은 산출물(노트, 기록 파일)을 만들거나 요청 밖의 흐름을 시작하는 스킬은 모델이 스스로 부르면 요청하지 않은 일이 생긴다(`evergreen-note` 오발동). 이런 스킬은 사용자 호출 전용으로 바꾼다.
+
+요청받은 작업 안에서 단계를 잇는 스킬(`frontend`의 만들기 → 검수 → 고치기)은 모델이 불러도 된다. 단계와 이동 조건은 그 스킬의 `SKILL.md`에 표로 두고, 반복 단계에는 멈추는 조건을 적는다.
 
 - Claude Code: `SKILL.md` frontmatter에 `disable-model-invocation: true`
 - Codex: `agents/openai.yaml`에 `policy: { allow_implicit_invocation: false }`
