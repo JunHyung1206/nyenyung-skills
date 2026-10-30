@@ -112,3 +112,9 @@ python3 ~/source/agent-harness/codex/review.py --cwd /path/to/repo --request '�
 입력 JSON은 `{"user_quote": "중복은 필요할 때만 제거하자", "record": "decisions.md", "line": 3}` 형태다. `--cwd <checkout> --input <JSON 파일>`을 전달한다. 프로젝트의 외부 기록에서 지정한 한 줄만 읽어 사용자 원문과 함께 TypeSafe Jev로 전송하며 `TYPESAFE_API_KEY`가 필요하다. `--dry-run`은 전송 없이 요청을 확인한다. 전체 대화나 기록 파일은 보내지 않는다.
 
 의미 보존은 종료 코드 `0`, 의미 변경·불확실은 `1`, 키 부재·API 오류·잘못된 입력은 `2`다. 파일은 자동 수정하지 않는다. 변경·불확실은 원문을 다시 확인하고 오류는 미검증으로 보고한다. 사용자 발언의 진위나 기록의 승인 여부를 Jev가 대신 결정하지 않는다.
+
+## 글 작성과 Codex 검수
+
+경험 글은 `experience-writing`, 학습 노트는 `note`가 작성과 미완성 내용 보충을 맡는다. 사용자의 생각·경험은 근거가 있을 때만 보충한다. 별도 `writing-reviewer`가 `writing-tone` 기준으로 내용·저자의 판단·읽는 흐름·산문·반복·핵심·시각자료를 검수하고, 작성자가 확인된 문제를 수정해 수정본까지 같은 요청에서 완성한다. 리뷰 지적만 보고하고 멈추지 않는다. 검수만 요청한 글은 바꾸지 않는다.
+
+Claude에서는 `writing-reviewer`가 `python3 ~/source/agent-harness/codex/review_writing.py --draft <초안 파일> --context <글 유형·독자·목적·원자료>`를 호출한다. Codex에서는 별도 맥락의 리뷰어가 같은 기준을 적용한다. 상세 검수 기준은 작성 전에 주입하지 않는다. 에이전트 추가 후 `./link.sh`로 설치한다.

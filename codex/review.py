@@ -39,10 +39,14 @@ def main():
 리뷰 기준:
 {}
 """.format(scope, args.request, STANDARDS.read_text(encoding="utf-8"))
+    return run_review(cwd, prompt)
+
+
+def run_review(cwd, prompt):
     try:
         result = subprocess.run(["codex", "exec", "--ignore-user-config", "--disable", "apps", "--disable", "plugins",
                                  "--disable", "hooks", "--sandbox", "read-only", "--ephemeral",
-                                 "-C", str(cwd), "-"], input=prompt, text=True)
+                                 "--skip-git-repo-check", "-C", str(cwd), "-"], input=prompt, text=True)
     except FileNotFoundError:
         print("codex CLI가 없다. 설치·로그인 후 다시 실행한다.", file=sys.stderr)
         return 1
