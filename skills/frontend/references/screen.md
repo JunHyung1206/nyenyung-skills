@@ -1,86 +1,86 @@
-# 제품 화면 설계
+# Product Screen Design
 
-화면을 무엇을 어떤 순서로 놓고 어떻게 일관되게 만들지 정하고, 그 기준으로 만든 결과를 스스로 고친다. AI가 만든 화면이 어색해 보이는 원인은 대부분 세 가지다. 모든 요소에 장식 효과가 있고, 모든 요소를 강조하고, 반복 요소마다 배치가 다르다. 디자이너는 결과를 보고 이런 곳을 고치지만 판단 기준이 없으면 첫 결과에서 멈춘다. 이 스킬은 그 기준을 만들기 전과 만든 뒤에 적용한다.
+Decide what to place on the screen, in what order, and how to keep it consistent, then correct the built result yourself against those criteria. Most AI-built screens look awkward for three reasons: every element has decorative effects, every element is emphasized, and each repeated element has a different layout. Designers fix such spots after seeing the result, but without judgment criteria the work stops at the first result. This skill applies those criteria before and after building.
 
-색·글꼴·브랜드 같은 시각 방향은 정하지 않는다. 프로젝트의 기존 스타일과 공통 컴포넌트를 따르고, 새 시각 방향은 사용자가 요청한 경우에만 다룬다. 요청한 화면만 만들고, 이 스킬의 항목을 요청하지 않은 기능을 더하는 근거로 쓰지 않는다.
+Do not decide visual direction such as color, typography, or brand. Follow the project's existing style and shared components, and handle a new visual direction only when the user requests it. Build only the requested screen, and do not use this skill's items as grounds for adding features that were not requested.
 
-## 1. 화면의 일과 순서 정하기
+## 1. Decide the Screen's Task and Order
 
-요청, 라우트, API·도메인 코드, 비슷한 기존 화면에서 다음을 파악한다.
+Identify the following from the request, routes, API and domain code, and similar existing screens.
 
-- **화면 종류**: 운영형(대시보드, 관리자, 설정, 목록·편집 도구)인지, 서비스형(상품 상세, 주문, 가입처럼 사용자가 판단하고 행동하는 화면)인지
-- **핵심 작업**: 사용자가 이 화면에서 하려는 일 하나. 예: 처리가 필요한 주문을 찾아 상태를 바꾼다
-- **판단 순서**: 그 일을 하려고 사용자가 차례로 확인하는 것. 예: 무엇인가 → 믿을 만한가 → 얼마인가 → 몇 개 살까 → 담기
-- **대상 viewport**: 데스크톱 전용인지, 모바일이 주 대상인지
+- **Screen type**: operational (dashboards, admin, settings, list and editing tools) or service (screens where the user judges and acts, such as product detail, orders, and sign-up)
+- **Core task**: the one thing the user wants to do on this screen. Example: find orders that need handling and change their status
+- **Decision order**: what the user checks in sequence to do that task. Example: what is it → is it trustworthy → how much is it → how many to buy → add to cart
+- **Target viewport**: desktop only, or mobile as the primary target
 
-핵심 작업이나 판단 순서를 근거로 정할 수 없고 그 답에 따라 배치가 크게 달라지면, 구현 전에 한 번만 묻는다. 코드에서 추정한 답을 추천으로 붙여 사용자가 "응"만 해도 진행할 수 있게 하고, 2단계의 참조 패턴도 같은 질문에 넣는다. 색, 간격 값, 스타일 취향, 코드로 확인할 수 있는 사실은 묻지 않는다.
+If the core task or decision order cannot be determined from evidence and the answer would substantially change the layout, ask once before implementing. Attach the answer inferred from the code as a recommendation so the user can proceed by just saying "응", and include the reference pattern from step 2 in the same question. Do not ask about color, spacing values, style preferences, or facts the code can confirm.
 
-## 2. 참조할 패턴 고르기
+## 2. Choose a Reference Pattern
 
-같은 작업을 이미 잘 푸는 익숙한 패턴을 하나 골라 배치를 따른다. 사용자는 익숙한 구조에서 덜 헤맨다.
+Pick one familiar pattern that already solves the same task well, and follow its layout. Users get lost less in a familiar structure.
 
-- 계정·프로필 메뉴: 세로 배열, 항목 앞 아이콘, 구역별 묶음(Google·YouTube 계정 메뉴)
-- 상품 상세: 이미지 → 상품명·평점 → 가격 → 옵션·수량과 구매 버튼
-- 관리 목록: 처리 상태 필터 → 목록 → 행 안의 처리 동작
-- 상태 추적(주문·배송·신청 처리): 현재 상태 한 문장과 예상 시점 → 단계 타임라인 → 세부 정보와 문의 동작
+- Account and profile menu: vertical layout, icons before items, grouping by section (Google and YouTube account menus)
+- Product detail: image → product name and rating → price → options, quantity, and purchase button
+- Admin list: processing-status filter → list → in-row processing actions
+- Status tracking (order, delivery, application processing): one-sentence current status and expected time → step timeline → details and contact actions
 
-배치만 따르고 스타일은 프로젝트를 따른다. 고른 패턴은 결과에 한 줄로 밝혀, 사용자가 다른 패턴을 원하면 바꿀 수 있게 한다.
+Follow only the layout; take the style from the project. State the chosen pattern in one line in the result so the user can change it if they want a different pattern.
 
-## 3. 기존 기준 읽기
+## 3. Read Existing Standards
 
-디자인 토큰, Tailwind 설정, CSS 변수, 공통 컴포넌트, 비슷한 기존 화면을 먼저 읽는다. 기존 버튼·입력창·카드·탭·뱃지가 있으면 새로 만들지 않고 그대로 쓴다. 같은 역할의 요소가 화면마다 다르게 생기면 사용자는 다른 기능으로 읽는다.
+First read the design tokens, Tailwind config, CSS variables, shared components, and similar existing screens. If buttons, inputs, cards, tabs, or badges already exist, use them as they are instead of making new ones. When same-role elements look different on each screen, users read them as different features.
 
-기존 화면끼리 스타일이 다르면 공통 컴포넌트와 토큰을 기준으로 삼고, 장식 효과가 많은 화면을 따라 하지 않는다.
+If existing screens differ in style, take the shared components and tokens as the standard, and do not copy screens heavy with decorative effects.
 
-프로젝트 기준이 없으면 컴포넌트 라이브러리 하나를 기준으로 삼아 모든 요소를 그것으로 만든다. 의존성에 이미 있는 라이브러리를 먼저 쓰고, 새로 설치해야 하면 스택에 맞는 하나를 1단계 질문에 추천으로 넣는다. 여러 라이브러리나 참조 화면의 요소를 섞지 않는다. 라이브러리도 쓸 수 없을 때만 [references/screen-checklist.md](references/screen-checklist.md)의 출발값을 쓴다.
+If there are no project standards, take one component library as the standard and build every element with it. Use a library already in the dependencies first; if one must be newly installed, include one that fits the stack as a recommendation in the step 1 question. Do not mix elements from multiple libraries or reference screens. Use the starting values in [references/screen-checklist.md](references/screen-checklist.md) only when no library can be used either.
 
-## 4. 배치를 먼저, 스타일은 나중에
+## 4. Layout First, Style Later
 
-스타일을 입히기 전에 1단계의 판단 순서대로 정보를 놓는다.
+Before applying style, place the information in the decision order from step 1.
 
-- 판단 순서의 첫 정보가 가장 먼저 보인다. 관리 화면에서는 처리 여부를 정하는 상태(취소 요청, 긴급)가 날짜보다 먼저 온다.
-- 관련 정보는 붙여 둔다. 증감률은 금액 옆에, 평점은 상품명 옆에, 차트 요약 수치는 차트 안에 둔다.
-- 함께 쓰는 컨트롤은 붙여 둔다. 수량 선택 옆에 구매 버튼을, 필터 옆에 결과 수를 둔다.
-- 화면 전체에서 가벼운 요소는 가볍게 둔다. 모든 요소를 강조하면 아무것도 강조되지 않는다.
-- 시스템이 이미 아는 값은 미리 채운다. 지난 주문의 배송지, 사용자가 마지막에 고른 옵션, 대부분이 고르는 값을 기본값으로 두고 바꿀 수 있게 보인다. 입력란마다 사용자가 내려야 할 결정이 하나씩 늘어난다. 동의, 유료 옵션, 정기결제처럼 사용자가 직접 정해야 하는 값은 미리 고르지 않는다.
-- 요구하기 전에 결과를 준다. 가입·결제를 요구하는 화면은 사용자가 얻을 결과의 일부를 먼저 실제로 보여주고, 저장·전체 보기처럼 더 필요해지는 시점에 요구한다. 결과를 흐리게 가린 채 가입부터 요구하지 않는다.
+- The first information in the decision order is visible first. On admin screens, the status that decides whether to act (cancellation request, urgent) comes before the date.
+- Keep related information together. Put the change rate next to the amount, the rating next to the product name, and chart summary figures inside the chart.
+- Keep controls used together next to each other. Put the purchase button next to the quantity selector, and the result count next to the filters.
+- Keep light elements light across the whole screen. When everything is emphasized, nothing is.
+- Prefill values the system already knows. Make the last order's shipping address, the option the user last chose, and the value most users choose the defaults, and show that they can be changed. Each input field adds one more decision for the user. Do not preselect values the user must decide directly, such as consent, paid options, and subscriptions.
+- Give results before making demands. On screens that require sign-up or payment, first actually show part of the result the user will get, and require it at the point where more is needed, such as saving or viewing everything. Do not require sign-up first while blurring out the result.
 
-기본값을 내려줄 데이터나 비회원 결과를 계정에 옮기는 흐름이 없으면 새로 만들지 않고 제안으로 쓴다.
+If there is no data to supply defaults, or no flow to move a guest's results to an account, do not build one; write it as a proposal.
 
-## 5. 포맷 하나를 정하고 복제하기
+## 5. Settle One Format and Replicate It
 
-카드, 목록 행, 알림처럼 반복되는 요소는 하나를 먼저 완성하고, 모든 인스턴스에 같은 구조를 쓴다. 완성된 포맷은 다음을 감당한다.
+For repeated elements such as cards, list rows, and notifications, finish one first and use the same structure for every instance. A finished format handles:
 
-- 데이터의 최소·보통·최대: 긴 이름, 큰 숫자, 빈 값
-- Hover·선택 배경이 들어갈 여백. 기본 상태부터 확보하지 않으면 나중에 그 항목만 정렬선에서 벗어난다.
-- 아이콘 위치(앞·뒤)와 메타 정보(시간, 상태)의 자리
+- Minimum, typical, and maximum data: long names, large numbers, empty values
+- Space for hover and selection backgrounds. If it is not reserved from the default state, that item later falls off the alignment line.
+- Icon position (before or after) and slots for meta information (time, status)
 
-항목이 적을 때 늘려서 채우지 않는다. 같은 역할의 카드는 개수와 관계없이 같은 크기를 쓰고 남는 자리는 비워 둔다.
+Do not stretch items to fill space when there are few. Same-role cards use the same size regardless of count, and leftover space stays empty.
 
-## 6. 스타일은 의미가 있는 곳에만
+## 6. Style Only Where It Carries Meaning
 
-- 위계는 크기와 굵기로 먼저 만든다. 색을 빼고 봐도 무엇이 중요한지 보여야 한다.
-- 색은 상태(성공·경고·오류), 주요 행동, 선택 상태에 쓴다. 차트와 상태 뱃지가 이미 색을 쓰는 화면에서는 카드·버튼·아이콘·메뉴를 무채색으로 둔다.
-- 그림자, 그라데이션, glow, inner shadow는 기본으로 쓰지 않는다. 프로젝트가 이미 쓰고 있다면 같은 값을, 면적이 작은 요소에만, 눈에 띄지 않을 만큼 약하게 쓴다.
-- 구분선은 여백만으로 구분되지 않을 때 넣고 내용보다 연하게 둔다. 떠 있는 레이어(드롭다운, 팝오버)는 반대로, 배경과 톤이 같으면 경계선을 넣는다.
-- 문구를 줄인다. 맥락상 뻔한 라벨(금액 앞의 "가격"), 카드마다 반복되는 문구, 뱃지 안의 중복 단어와 아이콘을 지운다.
-- 글자 크기, 대비, 터치 영역, 접근 가능한 이름은 WCAG AA를 지킨다.
+- Build hierarchy with size and weight first. What matters must be visible even with color removed.
+- Use color for status (success, warning, error), primary actions, and selected state. On screens where charts and status badges already use color, keep cards, buttons, icons, and menus achromatic.
+- Do not use shadows, gradients, glow, or inner shadow by default. If the project already uses them, use the same values, only on small-area elements, and faintly enough to go unnoticed.
+- Add dividers when whitespace alone cannot separate, and keep them lighter than the content. Floating layers (dropdowns, popovers) are the opposite: if their tone matches the background, add a border.
+- Cut copy. Remove labels obvious from context ("가격" before an amount), phrases repeated on every card, and duplicate words and icons inside badges.
+- Meet WCAG AA for font size, contrast, touch targets, and accessible names.
 
-## 7. 실제 데이터와 실제 크기로 확인하기
+## 7. Check With Real Data and Real Sizes
 
-- 데이터를 끝까지 채워 본다. 항목이 많을 때, 0개일 때, 긴 텍스트, 큰 숫자를 확인한다.
-- 바뀌는 콘텐츠를 바꿔 본다. 이미지 위의 아이콘과 글자는 밝은 이미지와 어두운 이미지에서 모두 보여야 한다.
-- 레이어는 내용이 가장 많을 때도 화면을 넘지 않게 최대 높이와 내부 스크롤을 둔다.
-- 앱을 실행할 수 있으면 사용 가능한 브라우저 도구로 대상 viewport에서 열고 스크린샷으로 확인한다. 실행할 수 없으면 확인하지 못한 항목을 결과에 밝힌다.
+- Fill the data to the limit. Check many items, zero items, long text, and large numbers.
+- Swap the changing content. Icons and text on images must be visible on both bright and dark images.
+- Give layers a max height and internal scrolling so they do not overflow the screen even with the most content.
+- If the app can run, open it at the target viewport with an available browser tool and check it with screenshots. If it cannot run, state the unchecked items in the result.
 
-구현을 마치면 [references/screen-checklist.md](references/screen-checklist.md)를 읽고 해당하는 항목을 확인해 고친다.
+After implementation, read [references/screen-checklist.md](references/screen-checklist.md), then check and fix the applicable items.
 
-## 결과
+## Result
 
-구현 내용과 함께 다음을 짧게 쓴다.
+Along with the implementation, briefly write:
 
-- 정한 핵심 작업과 판단 순서, 따른 참조 패턴
-- 사용자 확인이 필요한 가정
-- 확인하지 못한 것(실행 화면을 보지 못함, 실제 데이터가 없음 등)
+- The core task and decision order you set, and the reference pattern you followed
+- Assumptions that need user confirmation
+- What you could not check (did not see the running screen, no real data, etc.)
 
-점검표 항목을 하나씩 나열하지 않는다. 범위를 넘어 보이는 개선(하단 고정 구매 영역, 수량 프리셋 등)은 구현하지 않고 제안으로만 쓴다.
+Do not list checklist items one by one. Do not implement improvements that appear to go beyond the scope (a sticky bottom purchase area, quantity presets, etc.); write them only as proposals.

@@ -1,8 +1,8 @@
-# 검수 결과 고치기
+# Fix Review Findings
 
-`review`가 확정한 높음·중간 문제만 고친다.
+Fix only the `높음` and `중간` issues that `review` confirmed.
 
-- 문제의 수정안을 기존 디자인 시스템 안에서 가장 작은 변경으로 적용한다. 같은 원인으로 묶인 문제는 원인이 있는 한 곳(공통 컴포넌트, 토큰, 공통 클래스)에서 고친다.
-- 새 기능, 새 컴포넌트, 새 토큰은 수정안이 그것을 요구할 때만 만든다. 문제와 관계없는 부분은 그대로 둔다.
-- 데이터나 백엔드 변경이 필요하거나 디자인 결정이 필요한 문제는 고치지 않고 이유를 적는다.
-- 고친 문제와 위치를 목록으로 남겨 다음 `review`에 넘긴다. 다음 `review`는 이 목록의 문제가 풀렸는지와 수정으로 새 문제가 생겼는지를 본다.
+- Apply each issue's proposed fix as the smallest change within the existing design system. Fix issues grouped under the same cause in the one place where the cause lives (shared component, token, shared class).
+- Create new features, components, or tokens only when the proposed fix requires them. Leave parts unrelated to the issues as they are.
+- Do not fix issues that require data or backend changes or a design decision; write down the reason.
+- Keep a list of the fixed issues and their locations, and pass it to the next `review`. The next `review` checks whether the issues on this list are resolved and whether the fixes introduced new issues.

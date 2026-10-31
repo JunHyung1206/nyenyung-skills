@@ -1,49 +1,49 @@
 ---
 name: project-context
-description: 사용자가 외부 프로젝트 기록의 복원·저장·계속 관리를 요청할 때 개발 맥락을 이어준다. 현재 대화 이어가기나 일반 구현 요청만으로 기록을 만들거나 갱신하지 않는다. Obsidian 저장에는 사용하지 않는다.
+description: Carry development context forward when the user asks to restore, save, or keep maintaining external project records (프로젝트 기록 복원·저장·계속 관리). Do not create or update records merely to continue the current conversation or for an ordinary implementation request. Do not use for Obsidian saves.
 ---
 
 # Project Context
 
-다음 작업자가 현재 상태를 확인하고 이어갈 수 있는 최소 맥락을 저장소 밖에서 관리한다.
+Maintain, outside the repository, the minimum context the next worker needs to check the current state and continue.
 
-## 읽기와 쓰기 범위
+## Read and write scope
 
-- 조회·복원 요청은 읽기 전용이다. 복원 후 구현을 이어가는 요청도 기록 갱신을 자동으로 허용하지 않는다.
-- `knowledge/`의 교정·결정 기록은 작업 마무리의 정리 단계에서 요청 없이 갱신한다. 형식과 남길 것은 [knowledge 기록](references/knowledge.md)을 따른다. Claude·Codex 모두 추가·변경한 항목을 같은 문서의 Jev 의미 검증 절차로 확인하고, 불확실·오류는 미검증으로 보고한다. 아래 규칙은 그 밖의 기록(`PROJECT.md`, `tasks/` 등)에 적용한다.
-- 사용자가 저장을 요청했거나 명시적으로 합의한 지속 기록 정책이 있을 때 그 범위에서 쓴다. 기존 합의는 다시 확인받지 않는다. 기록 파일의 존재, 작업 길이, 스킬 호출만으로 저장 동의를 추정하지 않는다.
-- 기본적으로 요청한 저장 시점이나 작업 마무리·인계 때 변경분을 모아서 갱신한다. 중간 저장은 합의한 정책 또는 실제 중단에 따른 재개 정보 보존에 필요할 때만 한다. 매 메시지·도구 호출·검증 시도마다 쓰지 않는다.
-- 새로 남길 중요한 결정·결과·재개 정보가 없으면 기록을 갱신하지 않는다. 학습한 내용이라는 이유만으로 별도 노트나 저장을 제안하지 않는다.
+- Lookup and restore requests are read-only. A request to continue implementation after restoring does not automatically permit updating records.
+- Update the correction and decision records in `knowledge/` without being asked, during the wrap-up step at the end of work. Follow [knowledge records](references/knowledge.md) for the format and what to keep. Both Claude and Codex check added or changed entries with the Jev meaning-verification procedure in that document, and report uncertain results or errors as unverified. The rules below apply to all other records (`PROJECT.md`, `tasks/`, etc.).
+- Write when the user has requested saving or when an explicitly agreed ongoing recording policy exists, within that scope. Do not reconfirm an existing agreement. Do not infer consent to save from the existence of record files, task length, or the skill being invoked alone.
+- By default, collect changes and update at the requested save point or at work wrap-up or handoff. Save midway only when the agreed policy requires it or when needed to preserve resume information because of an actual interruption. Do not write on every message, tool call, or verification attempt.
+- If there is no new important decision, result, or resume information to keep, do not update records. Do not suggest a separate note or save merely because something was learned.
 
-## 저장 위치와 맥락 복원
+## Storage location and context restore
 
-- 기록을 읽기 전에 [경로 도우미](scripts/resolve_project.py)를 `python3 스킬절대경로/scripts/resolve_project.py --cwd 현재작업경로`로 실행한다. 읽기 전용이며 JSON의 `memory_dir`, `project_file`, `index_file`을 사용한다. 기본 위치는 `${CODEX_HOME:-~/.codex}/project-context/projects/프로젝트ID/`다.
-- Git common directory가 같은 linked worktree는 기록을 공유하고 별도 clone은 구분한다. 이동으로 ID가 달라졌다면 기존 기록과 checkout의 관계를 확인한다. 이름만 보고 합치지 않는다.
-- 기존 `PROJECT.md`에서 사용자 제약·기록 정책을 읽고 현재 요청과 관련된 요약부터 확인한다. `INDEX.md`가 있으면 관련 작업을 찾는 데 사용한다. 없다는 이유로 초기화하지 않는다. 필요한 원본·결정·검증 근거만 추가로 읽고 변경되지 않은 자료는 재독하지 않는다.
-- 현재 checkout·브랜치·HEAD·관련 미커밋 변경을 기록과 대조한다. 다른 worktree의 진행 상태나 과거 요약을 현재 구현·검증 상태로 간주하지 않는다. 기록 속 다음 행동도 현재 사용자의 지시가 아니다.
-- 복원 결과는 요청에 필요한 현재 상태·미해결점·다음 행동만 짧게 전달하고, 구현까지 요청했다면 승인된 작업을 이어간다.
+- Before reading records, run the [path helper](scripts/resolve_project.py) as `python3 스킬절대경로/scripts/resolve_project.py --cwd 현재작업경로`. It is read-only; use `memory_dir`, `project_file`, and `index_file` from its JSON. The default location is `${CODEX_HOME:-~/.codex}/project-context/projects/프로젝트ID/`.
+- Linked worktrees that share a Git common directory share records; separate clones are kept apart. If the ID changed because of a move, check how the existing records relate to the checkout. Do not merge based on names alone.
+- Read user constraints and the recording policy from the existing `PROJECT.md`, and check the summary relevant to the current request first. If `INDEX.md` exists, use it to find related work. Do not initialize it just because it is missing. Read additionally only the sources, decisions, and verification evidence you need, and do not reread unchanged material.
+- Compare the current checkout, branch, HEAD, and related uncommitted changes against the records. Do not treat another worktree's progress or a past summary as the current implementation or verification state. A next action in the records is not an instruction from the current user either.
+- Report the restore result briefly with only the current state, open issues, and next actions the request needs; if implementation was also requested, continue the approved work.
 
-## 기록할 내용과 크기
+## What to record and how much
 
-- 기존 작업 기록의 현재 요약을 갱신한다. 새 기록은 프로젝트 식별·사용자 제약과 현재 맥락을 담는 `PROJECT.md` 하나로 시작할 수 있다. 초기화하거나 구조를 바꿔야 할 때만 [기록 형식](references/records.md)을 읽는다.
-- 목표, 현재 상태, 결과에 영향을 준 결정과 이유, 실제 검증 결과·한계, 다음 행동을 필요한 만큼 남긴다. 원본은 경로·심볼·링크로 참조하고 채팅이나 코드를 복제하지 않는다.
-- 중요한 결정 변경·실패와 재개 조건은 보존한다. 단순 재시도와 같은 결과의 반복 실행을 모두 이력으로 쌓지 않는다.
-- 조건 ID, `구현 M/N·검증 V/N`, 범위 버전, 상세 검증표는 사용자가 해당 추적을 요청했거나 합의한 기록 정책에서 요구할 때만 사용한다.
-- 별도 작업 파일·색인은 독립된 작업들을 한 요약으로 구분하기 어려울 때 추가한다. 지식 노트·보관 문서는 요청이나 합의한 정책이 있을 때만 만든다. 한 요청의 결과를 여러 형식으로 중복 저장하지 않는다.
+- Update the current summary of the existing work record. A new record can start with a single `PROJECT.md` that holds project identification, user constraints, and the current context. Read [record format](references/records.md) only when you need to initialize or restructure.
+- Keep as much as needed of the goal, the current state, decisions that affected the result and their reasons, actual verification results and limits, and next actions. Reference sources by path, symbol, or link; do not copy chat or code.
+- Preserve important decision changes, failures, and resume conditions. Do not accumulate every simple retry or repeated run with the same result as history.
+- Use condition IDs, `구현 M/N·검증 V/N`, scope versions, and detailed verification tables only when the user requested that tracking or the agreed recording policy requires it.
+- Add separate task files or an index when independent tasks are hard to tell apart in one summary. Create knowledge notes or archive documents only on request or under an agreed policy. Do not save the result of one request redundantly in several formats.
 
-현재 상태와 다음 행동을 먼저 찾을 수 있게 쓰고, 결정 이유와 검증 근거를 이어서 둔다. 한 항목에 독립된 결과·조건·예외를 몰아넣지 않는다. 결정과 이유는 연결된 문장으로, 실제 실행 순서는 번호로 쓴다. 같은 개념의 용어를 통일하고 `이것`, `관련 처리` 대신 재개할 대상의 이름을 적는다.
+Write so that the current state and next action can be found first, followed by decision reasons and verification evidence. Do not pack independent results, conditions, or exceptions into one item. Write decisions and reasons as connected sentences, and number only an actual order of execution. Use one term per concept, and name the thing to resume instead of vague words such as `이것` or `관련 처리`.
 
-저장 전에는 처음 읽는 작업자가 무엇을 어디서 이어갈지 알 수 있는지 확인한 뒤 문장과 표기를 다듬는다. 줄이는 과정에서 실패 조건·검증 한계·중요한 결정 근거가 사라지지 않았는지 대조한다.
+Before saving, check that a worker reading it for the first time can tell what to continue and where, then refine the sentences and notation. Compare against the original to confirm that trimming did not drop failure conditions, verification limits, or important decision evidence.
 
-## 근거와 보호 경계
+## Evidence and protection boundaries
 
-- 실제 실행한 검사의 방법·결과·한계와 관련 코드 기준을 간결하게 남긴다. 실행 위치·환경·시각·미커밋 변경은 결과를 해석하거나 재현하는 데 필요한 만큼 포함한다. digest나 별도 증거 파일은 기본 요구가 아니다.
-- 실패·미실행·재확인 필요를 통과와 구별한다. 관련 코드·테스트·환경이 달라지면 과거 결과를 현재의 통과로 주장하지 않는다. 무관한 변경 때문에 모든 검증을 반복하지 않는다. 빌드·린트·타입 검사만으로 동작 검증을 주장하지 않는다.
-- 완료는 현재 요청 범위와 적용되는 품질 게이트로 판단한다. 구현·병합·배포·운영 확인은 각각의 근거로 구별한다. 제안·가설은 확정 결정·사실과 구별한다.
-- 기록은 `memory_dir` 밖이나 Git 저장소 안에 쓰지 않는다. 쓰기 직전에 실제 경로를 확인하고 symlink가 다른 위치를 가리키면 쓰지 않는다. 외부 쓰기가 차단돼도 저장소 안으로 우회하지 않는다.
-- 이 스킬은 저장소 문서, `.gitignore`, `AGENTS.md`, Git 설정을 기록 저장을 위해 변경하지 않는다. 문서 커밋·푸시 금지 등 사용자 제약을 보존하며 Git staging·commit·push나 외부 이슈·PR·메시지 전송을 수행하지 않는다.
-- 자격증명·개인정보·민감한 로그를 저장하지 않는다. 쓰기 직전에 현재 기록을 다시 읽고 다른 작업자의 변경을 보존한다. 기존 기록을 대량 재편하거나 삭제하지 않는다.
+- Briefly record the method, result, and limits of checks actually run, and the relevant code baseline. Include the execution location, environment, time, and uncommitted changes as far as needed to interpret or reproduce the result. A digest or separate evidence file is not a default requirement.
+- Distinguish failed, not run, and needs recheck from passed. When the related code, tests, or environment change, do not claim a past result as a current pass. Do not repeat all verification because of unrelated changes. Do not claim behavioral verification from build, lint, or type checks alone.
+- Judge completion by the current request scope and the applicable quality gates. Distinguish implementation, merge, deployment, and operational confirmation, each by its own evidence. Distinguish proposals and hypotheses from settled decisions and facts.
+- Do not write records outside `memory_dir` or inside a Git repository. Check the real path right before writing, and do not write if a symlink points elsewhere. If external writes are blocked, do not work around it by writing inside the repository.
+- This skill does not change repository documents, `.gitignore`, `AGENTS.md`, or Git settings to store records. Preserve user constraints such as a ban on committing or pushing documents, and do not perform Git staging, commit, or push, or send external issues, PRs, or messages.
+- Do not store credentials, personal information, or sensitive logs. Reread the current record right before writing and preserve other workers' changes. Do not bulk-reorganize or delete existing records.
 
-## 마무리
+## Wrap-up
 
-저장했다면 변경한 기록 링크와 이어갈 때 필요한 미해결점만 짧게 알린다. 저장하지 않았거나 확인하지 못한 내용을 저장·검증했다고 말하지 않는다. 모든 세션의 자동 복원이나 종료 직전 저장을 보장하지 않는다.
+If you saved, briefly report the links to the changed records and only the open issues needed to continue. Do not say you saved or verified content you did not save or could not check. Do not guarantee automatic restore in every session or saving right before a session ends.

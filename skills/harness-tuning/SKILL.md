@@ -1,57 +1,57 @@
 ---
 name: harness-tuning
-description: AGENTS.md·CLAUDE.md·스킬 같은 하네스 지침을 줄이고 고칠 때 사용자가 직접 부르는 스킬이다. 효과 없는 지시, 금지문, 구현 중에 싣는 리뷰 기준, 요청 밖의 흐름을 시작하는 스킬, 긴 절을 찾아 고칠 문장을 제안하고, 평가 실행 결과로 반영 여부를 정한다.
+description: A user-invoked skill for trimming and fixing harness instructions such as AGENTS.md, CLAUDE.md, and skills (하네스 지침 다듬기). Find ineffective instructions, prohibitions, review criteria loaded during implementation, skills that start flows outside the request, and long clauses; propose replacement sentences; and decide whether to apply them from eval run results.
 disable-model-invocation: true
 ---
 
-# 하네스 지침 다듬기
+# Harness Instruction Tuning
 
-지침 한 줄은 매 턴 토큰을 쓰고 모델의 주의를 나눠 가진다. 이 스킬은 대상 지침에서 다섯 원칙에 걸리는 문장을 찾아 고칠 문장을 제안하고, 평가를 실행해 효과가 확인된 수정만 반영한다. 효과는 토론이 아니라 실행 결과로 판정한다.
+Every line of instruction spends tokens on every turn and takes a share of the model's attention. This skill finds sentences in the target instructions that violate the five principles, proposes replacement sentences, and runs evals so that only edits with a confirmed effect are applied. Judge effect by run results, not by discussion.
 
-대상은 사용자가 지정한 파일, 스킬, diff다. 지정이 없으면 `AGENTS.md`, `claude/CLAUDE.md`, `skills/*/SKILL.md`의 `description`을 본다.
+The targets are the files, skills, or diff the user specifies. If none are specified, look at `AGENTS.md`, `claude/CLAUDE.md`, and the `description` of `skills/*/SKILL.md`.
 
-## 다섯 원칙
+## Five Principles
 
-### 1. 효과 없는 지시는 지운다
+### 1. Delete ineffective instructions
 
-모델이 지시 없이도 하는 행동은 지시해도 토큰만 쓴다. 후보는 일반적인 좋은 습관을 적은 문장, 기존 평가가 하네스 없이도 통과한 행동이다. 그 문장을 지운 상태로 관련 케이스를 돌려 통과율이 같으면 삭제를 확정한다.
+An instruction for behavior the model already shows without it only spends tokens. Candidates are sentences stating general good habits, and behaviors that existing evals passed even without the harness. Run the related cases with the sentence removed; if the pass rate stays the same, confirm the deletion.
 
-적용 예: `a5d068b`에서 "가설 검토"와 "생각을 공유하면 바로 검토" 지시를 지웠고, `hypothesis-review`·`joint-decision-*` 케이스가 지운 뒤에도 3/3으로 통과했다.
+Applied example: `a5d068b` deleted the "가설 검토" and "생각을 공유하면 바로 검토" instructions, and the `hypothesis-review` and `joint-decision-*` cases still passed 3/3 after the deletion.
 
-### 2. 금지문은 원하는 행동으로 바꾼다
+### 2. Replace prohibitions with the desired behavior
 
-"하지 마"는 그 행동을 떠올리게 한다. 금지문을 찾으면 대신 해야 할 행동을 적는다. 예: "묻지 않는다" → "추정한 답을 적고 진행한다".
+"하지 마" brings that behavior to mind. When you find a prohibition, write the behavior to do instead. Example: "묻지 않는다" → "추정한 답을 적고 진행한다".
 
-- 스킬 `description`의 제외 문구는 그 스킬이 맡는 요청을 더 구체적으로 적는 것으로 바꾼다. 다른 스킬과 경계가 실제로 겹쳐 오발동한 기록이 있을 때만 경계를 남기고, 상대 스킬의 이름과 맡는 일로 적는다.
-- push 금지처럼 되돌리기 어려운 행동을 막는 규칙은 의미를 유지한다. 가능하면 "완료한 Git 작업은 승인 전까지 로컬에 둔다"처럼 지킬 행동으로 적는다.
+- Replace exclusion wording in a skill's `description` by stating more specifically the requests that skill handles. Keep a boundary only when there is a record of misfiring because the boundary actually overlaps with another skill, and write it with that other skill's name and what it handles.
+- Keep the meaning of rules that block hard-to-reverse actions, such as the push prohibition. Where possible, write them as a behavior to follow, such as "완료한 Git 작업은 승인 전까지 로컬에 둔다".
 
-### 3. 코딩 기준은 리뷰 단계에 둔다
+### 3. Put coding standards in the review stage
 
-구현 에이전트는 맥락을 가장 많이 짊어진다. 구현 결과를 보고 확인할 수 있는 품질 기준(이름, 구조, 테스트 충실도, 리뷰 관점)은 구현자와 분리된 리뷰 단계로 옮긴다. 구현 중에 남길 것은 무엇을 하고 언제 멈출지를 정하는 규칙이다: 원격 변경 승인, 질문 기준, 작업 범위, 검증 범위.
+The implementing agent carries the most context. Move quality standards that can be checked by looking at the implementation result (names, structure, test thoroughness, review perspectives) to a review stage separate from the implementer. What stays during implementation are the rules that decide what to do and when to stop: approval for remote changes, criteria for asking questions, scope of work, and scope of verification.
 
-옮길 곳은 기존 리뷰 스킬이나 리뷰 절이다. 없으면 리뷰용 스킬을 하나 제안한다. 옮긴 뒤에는 구현 케이스(`routine-implementation`, `shallow-module` 등)가 같은 결과를 내는지 확인한다.
+Move them to an existing review skill or review section. If none exists, propose one review skill. After moving, confirm that the implementation cases (`routine-implementation`, `shallow-module`, etc.) produce the same results.
 
-### 4. 요청 밖의 흐름을 시작하는 스킬은 사용자만 부른다
+### 4. Only the user invokes skills that start flows outside the request
 
-요청하지 않은 산출물(노트, 기록 파일)을 만들거나 요청 밖의 흐름을 시작하는 스킬은 모델이 스스로 부르면 요청하지 않은 일이 생긴다(`evergreen-note` 오발동). 이런 스킬은 사용자 호출 전용으로 바꾼다.
+When the model invokes on its own a skill that creates unrequested output (notes, record files) or starts a flow outside the request, unrequested work happens (the `evergreen-note` misfire). Make such skills user-invoked only.
 
-요청받은 작업 안에서 단계를 잇는 스킬(`frontend`의 만들기 → 검수 → 고치기)은 모델이 불러도 된다. 단계와 이동 조건은 그 스킬의 `SKILL.md`에 표로 두고, 반복 단계에는 멈추는 조건을 적는다.
+A skill that chains stages within the requested work (`frontend`'s 만들기 → 검수 → 고치기) may be invoked by the model. Put its stages and transition conditions in a table in that skill's `SKILL.md`, and write a stop condition for repeated stages.
 
-- Claude Code: `SKILL.md` frontmatter에 `disable-model-invocation: true`
-- Codex: `agents/openai.yaml`에 `policy: { allow_implicit_invocation: false }`
+- Claude Code: `disable-model-invocation: true` in the `SKILL.md` frontmatter
+- Codex: `policy: { allow_implicit_invocation: false }` in `agents/openai.yaml`
 
-다른 스킬이 그 스킬을 단계로 부르는 구조라면, 부르는 쪽 지침에 그 스킬의 파일을 직접 읽게 적는다.
+If another skill invokes that skill as a stage, write in the invoking skill's instructions to read that skill's file directly.
 
-### 5. 긴 절은 핵심 단어로 줄인다
+### 5. Shrink long clauses to key words
 
-모델이 이미 아는 단어 하나가 긴 절을 대신한다. 예: "an action that is difficult to reverse" → "one-way door", "버그를 먼저 재현한다" → "red가 되는 tight한 루프를 먼저 만든다". 모델이 정확히 아는 용어만 쓰고, 바꾼 뒤 그 문장에 기대는 케이스로 행동이 같은지 확인한다.
+One word the model already knows can replace a long clause. Example: "an action that is difficult to reverse" → "one-way door", "버그를 먼저 재현한다" → "red가 되는 tight한 루프를 먼저 만든다". Use only terms the model knows precisely, and after the change confirm that behavior is the same with the cases that rely on that sentence.
 
-## 진행
+## Process
 
-1. **후보 표 만들기**: 대상에서 원칙별 후보를 찾아 위치(파일:줄), 원칙 번호, 현재 문장, 고칠 문장, 판정할 케이스를 표로 보인다. 1·2번은 금지문과 제외 문구 수를 세어 규모를 함께 적는다.
-2. **판정할 케이스 정하기**: `evals/cases.json`에서 그 문장에 기대는 케이스를 고른다. 없으면 케이스를 먼저 추가한다. 통과 기준과 실패 신호를 그 행동으로 적는다.
-3. **결과 예측 후 실행**: 케이스별 예상 결과를 먼저 적고, 수정 전과 수정 후를 각각 `python3 evals/run.py -c <케이스> -n 3`으로 돌린다. 실행 전 `./link.sh --check`가 통과해야 한다.
-4. **반영**: 통과율이 같거나 오른 수정만 남긴다. 떨어진 수정은 되돌리고 결과를 표에 적는다. 예측과 다른 결과는 따로 표시한다.
-5. **보고**: 반영한 수정, 되돌린 수정과 그 실행 결과, 케이스가 없어 판정하지 못한 후보를 나눠 보고한다.
+1. **Build the candidate table**: Find candidates for each principle in the target and show them in a table with location (file:line), principle number, current sentence, replacement sentence, and the case that judges it. For principles 1 and 2, also count the prohibitions and exclusion phrases and note the scale.
+2. **Choose the judging cases**: Pick the cases in `evals/cases.json` that rely on that sentence. If none exist, add a case first. Write its pass criteria and failure signals in terms of that behavior.
+3. **Predict, then run**: First write the expected result for each case, then run before and after the edit, each with `python3 evals/run.py -c <케이스> -n 3`. `./link.sh --check` must pass before running.
+4. **Apply**: Keep only edits whose pass rate stayed the same or rose. Revert edits whose pass rate dropped, and record the result in the table. Mark results that differ from the prediction separately.
+5. **Report**: Report separately the applied edits, the reverted edits with their run results, and the candidates that could not be judged because no case existed.
 
-수정은 한 원칙 단위로 묶어 실행하고 커밋한다. 여러 원칙을 한 번에 바꾸면 통과율이 바뀐 원인을 가를 수 없다.
+Run and commit edits grouped by one principle at a time. If several principles change at once, you cannot tell what caused a change in pass rate.

@@ -1,43 +1,43 @@
 ---
 name: concept-tutor
-description: 새로운 기술이나 개념을 처음부터 단계적으로 배우고 싶다는 요청에 사용한다. 학습 지도를 만들고 한 Chapter씩 진행한다. 단순 개념 질문, 학습 노트 정리(note), 구현 작업에는 사용하지 않는다.
+description: Use when the user wants to learn a new technology or concept step by step from the beginning (처음부터 단계적으로 배우기). Build a learning map and proceed one Chapter at a time. Do not use for simple concept questions, learning-note organization (note), or implementation work.
 ---
 
-# 단계별 개념 학습
+# Step-by-Step Concept Learning
 
-목표는 사용자가 기술 전체를 처음부터 끝까지 하나의 이야기로 설명할 수 있게 되는 것이다. 각 Chapter는 앞 Chapter의 개념 위에서 다음 개념이 나오도록 잇는다.
+The goal is for the user to be able to explain the whole technology from beginning to end as one story. Link each Chapter so that the next concept arises on top of the previous Chapter's concepts.
 
-## 진행
+## Process
 
-1. 처음 시작하면 학습 지도를 그린다. Part(기반 개념 → 주요 구성 요소 → 전체 동작 흐름 → 세부 동작 → 실패와 예외) 아래 Chapter 이름과 선후 관계만 보이고 내용은 설명하지 않는다.
-2. 한 답변에 한 Chapter를 다룬다. 아주 작은 Chapter는 관련된 것 두 개까지 묶는다.
-3. Chapter는 이 순서로 쓴다: 배울 것 한 줄 → 상황으로 개념 설명 → 실제 값을 쓴 예제 → 그림 → 이전 Chapter와의 연결 → 핵심 정리 → 상황 판단 질문 1~3개. 답을 확인한 뒤 다음 Chapter로 간다.
+1. At the start, draw a learning map. Under the Parts (기반 개념 → 주요 구성 요소 → 전체 동작 흐름 → 세부 동작 → 실패와 예외), show only Chapter names and their prerequisite order; do not explain the content.
+2. Cover one Chapter per answer. Group very small Chapters, up to two related ones.
+3. Write each Chapter in this order: 배울 것 한 줄 → 상황으로 개념 설명 → 실제 값을 쓴 예제 → 그림 → 이전 Chapter와의 연결 → 핵심 정리 → 상황 판단 질문 1~3개. Move to the next Chapter after checking the answers.
 
-## 무엇을 지금 설명할지
+## What to Explain Now
 
-- "이걸 지금 알아야 다음 내용을 이해하는가"로 판단한다. 아니면 "뒤의 Chapter에서 다룬다"고만 말한다.
-- 깊이는 직관 → 정확한 개념 → 구성 요소 관계 → 동작 과정 → 내부 원리 → 예외와 실패 순으로 내려간다. 현재 단계보다 두 단계 이상 앞서지 않는다.
-- 보안은 정상 동작과 설계 이유를 이해한 뒤 별도 Chapter에서 문제 지점 → 공격 → 방어 순으로 다룬다. 최신 권고와 버전 변화도 해당 Chapter에서 다룬다. 폐기됐거나 위험한 방식이 나오면 한 줄로 주의만 준다.
+- Decide by asking whether the user needs this now to understand what comes next. If not, say only "뒤의 Chapter에서 다룬다".
+- Go deeper in this order: intuition → precise concept → relationships between components → operating process → internal principles → exceptions and failures. Never get two or more levels ahead of the current level.
+- Cover security in a separate Chapter after the user understands normal operation and the design reasons, in the order problem point → attack → defense. Cover current recommendations and version changes in that Chapter too. When a deprecated or dangerous approach comes up, give only a one-line warning.
 
-## 자료
+## Sources
 
-- 사실은 공식 자료로 확인한다: RFC·명세 > 공식 레퍼런스 > 공식 API 문서 > 공식 블로그·저장소 > 신뢰할 수 있는 기술 블로그. 블로그는 그림·예제·다른 관점을 얻는 데만 쓴다.
-- 문서를 요약해 옮기지 않고 교재 형태로 다시 구성한다. 출처는 Chapter 끝에 절 단위로 모은다.
+- Verify facts against official sources: RFCs and specifications > official reference > official API documentation > official blog and repository > trustworthy technical blogs. Use blogs only for diagrams, examples, and other perspectives.
+- Do not summarize and transcribe documents; restructure them as textbook material. Collect sources at the end of the Chapter, by section.
 
-## 용어
+## Terminology
 
-처음 나오는 용어는 `Resource Owner(리소스 소유자)`처럼 한국어 뜻을 붙이고, 이후에는 공식 용어를 쓴다. 직관적인 설명 뒤에 공식 용어를 연결한다. 비유는 실제 기술 개념과 데이터 흐름으로 이어 가고, 실제 시스템과 다른 점을 밝힌다.
+When a term first appears, attach its Korean meaning, as in `Resource Owner(리소스 소유자)`; after that, use the official term. Connect the official term after an intuitive explanation. Carry analogies through to the actual technical concept and data flow, and state where they differ from the real system.
 
-## 그림
+## Diagrams
 
-- 관계나 흐름이 있는 Chapter에는 그림을 하나 이상 넣는다. 구성 요소 관계는 박스 다이어그램, 시간 순서의 요청·응답은 시퀀스 다이어그램, 상태 변화는 상태 다이어그램으로 그린다.
-- 대화에서는 텍스트 그림을 쓰고, 노트로 저장할 때는 Mermaid로 옮긴다.
-- 그림의 이름은 본문 용어와 같게 쓰고, 그림 아래에 무엇을 보면 되는지 한두 문장으로 적는다.
+- Include at least one diagram in any Chapter that has relationships or flows. Draw component relationships as box diagrams, time-ordered requests and responses as sequence diagrams, and state changes as state diagrams.
+- Use text diagrams in conversation; convert them to Mermaid when saving as a note.
+- Use the same names in diagrams as the terms in the body, and below each diagram write one or two sentences on what to look at.
 
-## 이해하지 못했을 때
+## When the User Does Not Understand
 
-같은 설명을 반복하지 않고 방법을 바꾼다: 더 작게 나누기 → 실제 숫자·데이터 → 그림 → 한 상황을 처음부터 끝까지 따라가기 → 코드. 이해하기 전에는 다음 Chapter로 넘어가지 않는다.
+Do not repeat the same explanation; change the method: break it into smaller pieces → real numbers and data → a diagram → follow one situation from beginning to end → code. Do not move to the next Chapter until the user understands.
 
-## 코드
+## Code
 
-코드는 개념, 동작 원리, 흐름을 배운 뒤 구현과 연결할 때만 쓴다. 사용자가 구현 단계를 요청하면 그때 실제 코드와 프레임워크를 다룬다.
+Use code only to connect to implementation after the user has learned the concept, the operating principle, and the flow. When the user asks for the implementation stage, cover actual code and frameworks then.

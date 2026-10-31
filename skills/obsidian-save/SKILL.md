@@ -1,28 +1,28 @@
 ---
 name: obsidian-save
-description: "요청한 대화·자료·글을 Obsidian 볼트의 새 노트나 기존 노트에 저장한다. 채팅용 초안 작성, 일반 파일 저장, 볼트 구조 정리만 요청한 경우에는 사용하지 않는다."
+description: "Save the requested conversation, material, or writing to a new or existing note in an Obsidian vault (옵시디언에 저장, 노트 저장). Do not use when only a chat draft, a general file save, or vault structure cleanup is requested."
 ---
 
-# Obsidian에 저장
+# Save to Obsidian
 
-현재 요청에서 허용한 내용을 대상 볼트의 정책에 맞게 저장한다. 이 스킬은 저장 절차를 담당하며 분류표·속성 규칙·글쓰기 기준을 별도로 정의하지 않는다.
+Save the content the current request permits, following the target vault's policy. This skill owns the saving procedure and does not define its own classification tables, property rules, or writing standards.
 
-## 대상과 정책 확인
+## Confirm the Target and Policy
 
-사용자가 지정한 볼트나 신뢰할 수 있는 `vaultRoot`를 사용한다. 둘 다 없으면 `~/Obsidian Vault`가 존재하는지 확인한다. 현재 작업 디렉터리가 다른 프로젝트여도 이 경로를 기준으로 처리한다. 볼트가 없거나 대상을 구분할 수 없으면 위치만 묻고 홈 전체를 검색하지 않는다.
+Use the vault the user specified or a trusted `vaultRoot`. If neither is given, check whether `~/Obsidian Vault` exists. Use this path even when the current working directory is another project. If the vault does not exist or the target cannot be determined, ask only for the location; do not search the whole home directory.
 
-대상 볼트의 `AGENTS.md`를 읽는다. 정책이 없으면 사용자 지시와 대상 폴더의 기존 형식을 따르며 이 볼트의 분류·로그 방식을 다른 볼트에 강제하지 않는다. 정책에 안내된 스크립트가 있으면 해당 볼트 안의 실제 경로를 확인해 사용한다.
+Read the target vault's `AGENTS.md`. If there is no policy, follow the user's instructions and the existing format of the target folder, and do not impose this vault's classification or logging scheme on other vaults. If the policy points to a script, confirm its actual path inside that vault and use it.
 
-## 저장
+## Save
 
-사용자가 지정한 노트부터 확인한다. 지정이 없으면 요청과 직접 관련된 폴더의 기존 노트를 읽고, 같은 맥락·주제를 다루는 노트는 내용을 보존하며 갱신한다. 독립된 기록은 새 노트로 저장한다. 주제만 같고 과정·시기·판단이 다른 기록은 덮어쓰지 않는다.
+Check the note the user specified first. If none is specified, read the existing notes in folders directly related to the request, and update a note that covers the same context or topic while preserving its content. Save an independent record as a new note. Do not overwrite a record that shares only the topic but differs in process, period, or judgment.
 
-저장할 파일의 현재 내용과 해당 위치의 추가 지침을 확인한 뒤 쓴다. 완성된 글을 그대로 저장하는 요청은 본문을 다시 쓰지 않는다. 작성·퇴고가 함께 요청되었을 때만 그 작업에 맞는 공통 글쓰기 스킬을 현재 세션의 경로로 읽어 적용한다. 스킬이 없으면 볼트 정책과 제공 자료 안에서 처리하며 없는 사실을 보완하지 않는다.
+Before writing, check the current content of the file to be saved and any additional instructions for that location. For a request to save finished text as is, do not rewrite the body. Only when writing or revising is also requested, read the shared writing skill suited to that work from its path in the current session and apply it. If no such skill exists, work within the vault policy and the provided material, and do not fill in missing facts.
 
-요청·기존 합의·자료로 대상과 범위가 정해지면 저장까지 진행한다. 의미나 보존 범위를 바꾸는 선택이 자료로 구분되지 않을 때만 질문한다. 저장 요청을 별도 외부 자료 가져오기나 대량 재분류의 허가로 확대하지 않는다.
+Once the request, an existing agreement, or the material settles the target and scope, proceed through saving. Ask only when the material cannot settle a choice that changes the meaning or the scope of what is preserved. Do not expand a save request into permission to import separate external material or to reclassify in bulk.
 
-## 검증과 로그
+## Verification and Log
 
-저장한 파일을 다시 읽어 본문·속성·관련 링크와 원문의 조건·수치·판단 상태를 확인한다. 대상 볼트 정책에 로그 계약이 있으면 노트 저장 성공 후 그 방식으로 갱신한다. 로그 실패 때문에 저장한 노트를 다시 덮어쓰지 않는다.
+Reread the saved file to check the body, properties, and related links, and the source's conditions, figures, and judgment status. If the target vault's policy has a log contract, update the log that way after the note is saved successfully. Do not overwrite the saved note again because of a log failure.
 
-완료 시 실제 노트 경로와 검증 결과를 짧게 알리고, 로그 실패 등 부분 성공은 구분한다. 새 정책·보고서·학습 노트를 부수적으로 만들지 않는다.
+When done, briefly report the actual note path and the verification result, and distinguish partial success such as a log failure. Do not create new policies, reports, or learning notes as side effects.

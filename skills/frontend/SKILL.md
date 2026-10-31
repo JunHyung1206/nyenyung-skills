@@ -1,44 +1,44 @@
 ---
 name: frontend
-description: 웹 화면을 코드로 새로 만들거나 화면 구성을 크게 바꿀 때, 구현된 화면이나 스크린샷을 검수할 때 사용한다. 제품 화면(대시보드·관리자·설정·주문·상품 상세), 랜딩·마케팅·포트폴리오 페이지, UI/UX·접근성·모바일 사용성·다크 패턴 검수를 맡는다. 기존 표에 열 하나를 더하는 정도의 작은 수정은 일반 구현으로 처리한다.
+description: Use when building a new web screen in code or substantially restructuring a screen, or when reviewing an implemented screen or a screenshot. Covers product screens such as dashboards, admin, settings, orders, and product detail (대시보드, 관리자, 설정, 주문, 상품 상세), landing, marketing, and portfolio pages (랜딩, 마케팅, 포트폴리오), and UI/UX, accessibility, mobile usability, and dark-pattern reviews (접근성, 모바일 사용성, 다크 패턴). Handle small edits, such as adding one column to an existing table, as ordinary implementation.
 ---
 
-# 프론트엔드 화면
+# Frontend Screens
 
-요청을 아래 라우트 하나로 시작하고, 이동 규칙에 따라 다음 라우트로 넘어간다. 라우트 파일은 그 라우트에 들어갈 때 읽는다. 경로는 이 스킬 폴더 기준이다.
+Start each request with one route below, and move to the next route according to the transition rules. Read a route's file when entering that route. Paths are relative to this skill folder.
 
-## 라우트
+## Routes
 
-| 라우트 | 맡는 요청 | 읽을 파일 |
+| Route | Handles | File to read |
 |---|---|---|
-| `screen` | 제품 화면을 새로 만들거나 화면 구성을 크게 바꾼다 | `references/screen.md` |
-| `landing` | 랜딩·마케팅·포트폴리오 페이지를 만들거나 다시 디자인한다 | `references/landing.md` |
-| `review` | 구현된 화면이나 스크린샷을 검수한다 | `references/review.md` |
-| `fix` | `review`가 확정한 문제를 고친다 | `references/fix.md` |
+| `screen` | Build a new product screen or substantially restructure a screen | `references/screen.md` |
+| `landing` | Build or redesign a landing, marketing, or portfolio page | `references/landing.md` |
+| `review` | Review an implemented screen or a screenshot | `references/review.md` |
+| `fix` | Fix the issues `review` confirmed | `references/fix.md` |
 
-제품 안의 소개·마케팅 화면은 `landing`, 나머지 제품 화면은 `screen`으로 시작한다.
+Start in-product introduction and marketing screens with `landing`, and all other product screens with `screen`.
 
-## 이동 규칙
+## Transition Rules
 
-| 지금 | 다음 | 조건 |
+| Now | Next | Condition |
 |---|---|---|
-| `screen`·`landing` | `review` | 항상. 결과 보고는 `review`를 마친 뒤에 한다 |
-| `review` (만들기에서 이어짐) | `fix` | 높음·중간 문제가 확정됐을 때. 요청한 화면을 완성하는 일이므로 묻지 않는다 |
-| `review` (검수 요청으로 시작) | `fix` | 사용자가 같은 요청에서 수정까지 요청했을 때. 검수 결과를 먼저 보고한다 |
-| `review` (검수 요청으로 시작) | 끝 | 수정을 요청하지 않았을 때. 파일을 바꾸지 않는다 |
-| `fix` | `review` | 고친 문제가 실제로 풀렸는지 한 번 더 확인한다 |
-| 두 번째 `review` | `fix` | 첫 `fix`가 만든 회귀만. 고친 뒤 다시 검수하지 않고, 검수받지 않은 수정이라고 결과에 밝힌다 |
-| 두 번째 `review` | 끝 | 회귀가 아닌 남은 문제는 고치지 않고 결과에 적는다 |
+| `screen`·`landing` | `review` | Always. Report the result only after finishing `review` |
+| `review` (continuing from a build) | `fix` | When `높음` or `중간` issues are confirmed. Do not ask, because this is part of completing the requested screen |
+| `review` (started from a review request) | `fix` | When the user asked for fixes in the same request. Report the review result first |
+| `review` (started from a review request) | End | When fixes were not requested. Do not change files |
+| `fix` | `review` | Check once more that the fixed issues are actually resolved |
+| Second `review` | `fix` | Only regressions introduced by the first `fix`. Do not review again after fixing them; state in the result that these fixes are unreviewed |
+| Second `review` | End | Do not fix remaining issues that are not regressions; list them in the result |
 
-- 낮음과 `검증 필요` 항목은 `fix`로 넘기지 않고 결과에 적는다.
-- 라우트 중간에 다른 라우트가 필요해지면(검수 중 화면을 다시 설계해야 할 정도의 문제 등) 넘어가지 않고 사용자에게 제안한다.
-- 만들기로 시작한 요청의 결과에는 만들기 라우트의 결과 항목과 함께, 검수에서 고친 문제와 남긴 문제를 짧게 쓴다.
+- Do not pass `낮음` and `검증 필요` items to `fix`; list them in the result.
+- If another route becomes necessary partway through a route (for example, a review finds a problem serious enough to require redesigning the screen), do not switch; propose it to the user.
+- For a request that started as a build, the result includes the build route's result items plus a short note of the issues fixed in review and the issues left.
 
-## 만든 화면의 검수는 새 맥락에 맡긴다
+## Leave Review of a Built Screen to a Fresh Context
 
-만든 쪽은 자기 결정을 기준으로 화면을 보게 된다. 만들기에서 이어진 `review`는 `ui-reviewer` 서브에이전트에 맡기고, 다음만 넘긴다. 재검수도 `ui-reviewer`를 새로 불러 맡기고, 지난 검수 결과와 고친 문제 목록을 함께 넘긴다. 이전 서브에이전트에 메시지를 보내 이어 가면 결과가 비동기로 와서 응답이 중간에 끊긴다.
+The builder ends up viewing the screen through its own decisions. Delegate a `review` that continues from a build to the `ui-reviewer` subagent, and pass only the following. For a re-review, also call a new `ui-reviewer`, and pass the previous review result and the list of fixed issues with it. Continuing by messaging the earlier subagent makes the result arrive asynchronously and cuts the response off midway.
 
-- 대상 파일, 변경 diff, 실행 방법(있다면), 대상 viewport
-- `screen`에서 정한 핵심 작업과 판단 순서. 왜 그렇게 만들었는지는 넘기지 않는다
+- Target files, change diff, how to run (if any), target viewport
+- The core task and decision order set in `screen`. Do not pass why it was built that way
 
-`ui-reviewer`가 없으면 범용 서브에이전트에 같은 내용과 함께 이 스킬 폴더의 절대 경로, 그 폴더 기준으로 `references/review.md`를 읽고 파일은 고치지 말라는 지시를 넘긴다. 서브에이전트를 쓸 수 없으면 `references/review.md`를 읽고 직접 검수한다. 이때 만든 의도는 제쳐 두고 화면과 코드만 근거로 삼는다.
+If `ui-reviewer` is unavailable, pass a general-purpose subagent the same content, plus the absolute path of this skill folder and an instruction to read `references/review.md` relative to that folder and not to modify files. If subagents are unavailable, read `references/review.md` and review it yourself. In that case, set aside the intent behind the build and rely only on the screen and the code.

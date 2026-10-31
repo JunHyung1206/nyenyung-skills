@@ -1,83 +1,83 @@
-# UI 검수
+# UI Review
 
-구현된 화면에서 사용자의 작업을 방해하는 문제를 일관된 기준으로 찾는다. 목표는 문제를 많이 찾는 것이 아니라 실제로 고칠 가치가 있는 문제를 근거와 함께 보고하는 것이다. 최종 디자인 판단을 대신하지 않고, 사람이 하는 1차 검수를 보완한다.
+Find issues on an implemented screen that hinder the user's task, using consistent criteria. The goal is not to find many issues but to report, with evidence, the issues actually worth fixing. Do not replace final design judgment; supplement the first-pass review a person does.
 
-이 라우트는 검수 결과를 보고하는 데까지만 한다. 고치는 일은 fix 라우트가 맡고, 언제 넘어갈지는 SKILL.md의 이동 규칙을 따른다.
+This route goes only as far as reporting the review result. The fix route handles fixing, and when to move on follows the transition rules in SKILL.md.
 
-## 검수 범위 정하기
+## Set the Review Scope
 
-- 요청한 화면이나 컴포넌트만 검수한다. 앱 전체 검수는 사용자가 요청한 경우에만 한다.
-- 먼저 화면의 목적과 핵심 사용자 작업을 요청, 라우트, 화면 코드에서 파악한다. 근거로 파악할 수 없으면 추정한 목적을 결과에 밝힌다.
-- 판단 전에 프로젝트의 디자인 기준(디자인 토큰, Tailwind 설정, CSS 변수, 공통 컴포넌트)을 읽는다. 간격·색·글자 크기는 프로젝트 기준을 우선하고, 프로젝트 기준이 없을 때만 이 스킬의 실무 기준을 적용한다.
-- 모바일 대상 여부는 viewport 설정, breakpoint, 요청으로 판단한다. 데스크톱 전용 도구라면 모바일 항목을 적용하지 않는다.
+- Review only the requested screen or component. Review the whole app only when the user asks for it.
+- First identify the screen's purpose and the core user task from the request, routes, and screen code. If evidence cannot establish them, state the assumed purpose in the result.
+- Before judging, read the project's design standards (design tokens, Tailwind config, CSS variables, shared components). For spacing, color, and font size, the project standards take precedence; apply this skill's `실무` criteria only when there are no project standards.
+- Decide whether mobile is a target from the viewport settings, breakpoints, and the request. For a desktop-only tool, do not apply the mobile items.
 
-## 근거 확보: 측정을 우선한다
+## Gather Evidence: Prefer Measurement
 
-근거는 다음 순서로 확보하고, 결과에 어떤 근거인지 표시한다.
+Gather evidence in the following order, and mark in the result which kind of evidence each item rests on.
 
-1. **측정**: 실행 화면에서 계산한 값. 계산된 글자 크기와 색, 요소 크기, 대비 비율, Tab 이동, 좁은 viewport에서의 가로 스크롤이 여기에 속한다.
-2. **코드**: 소스에서 확인한 사실. 접근 가능한 이름, 상태 분기, 입력 타입, 고정 요소의 safe area 처리가 여기에 속한다.
-3. **관찰**: 화면이나 스크린샷에서 본 것. 시각 위계, 정렬, 정보 밀도는 관찰로 확정할 수 있다.
+1. **측정**: values computed on the running screen. Computed font size and color, element size, contrast ratio, Tab navigation, and horizontal scrolling at a narrow viewport belong here.
+2. **코드**: facts confirmed in the source. Accessible names, state branches, input types, and safe-area handling of fixed elements belong here.
+3. **관찰**: what you saw on the screen or a screenshot. Visual hierarchy, alignment, and information density can be confirmed by 관찰.
 
-앱을 실행할 수 있으면 사용 가능한 브라우저 도구로 화면을 열고, 대상 viewport에서 확인한다. 모바일 대상이면 375×812와 320 폭을 함께 본다.
+If the app can run, open the screen with an available browser tool and check it at the target viewport. If mobile is a target, check both 375×812 and 320 width.
 
-판단하거나 계측하기 전에 화면이 다 나타난 상태를 만든다.
+Before judging or measuring, bring the screen to its fully rendered state.
 
-- 스크롤해야 나타나는 요소(등장 효과, 지연 로딩)가 있으면 페이지 끝까지 천천히 스크롤한 뒤 맨 위로 돌아온다. 계측 스크립트는 투명도가 0인 요소를 건너뛰므로, 요소가 나타나기 전에 실행하면 그 부분을 검사하지 못한다.
-- 등장 애니메이션이 끝난 뒤 스크린샷을 찍는다. `document.getAnimations()`로 남은 애니메이션이 무한 반복이나 스크롤 연동 애니메이션뿐인지 확인한다. 애니메이션 도중의 빈 화면이나 흐린 글자는 문제로 만들지 않는다.
+- If some elements appear only on scroll (entrance effects, lazy loading), scroll slowly to the end of the page and return to the top. The measurement script skips elements with zero opacity, so running it before they appear leaves those parts unchecked.
+- Take screenshots after entrance animations finish. Use `document.getAnimations()` to confirm that the remaining animations are only infinite or scroll-linked ones. Do not report a blank screen or faded text in the middle of an animation as an issue.
 
-[scripts/measure.js](scripts/measure.js)를 페이지에서 실행하면 글자 크기, 대비, 터치 영역, 접근 가능한 이름, 가로 넘침 후보를 JSON으로 받는다. 이 결과는 후보일 뿐이므로 화면 맥락에서 확인한 뒤 문제로 확정한다.
+Running [scripts/measure.js](scripts/measure.js) on the page returns font size, contrast, touch target, accessible name, and horizontal overflow candidates as JSON. These results are only candidates; confirm them in the context of the screen before confirming an issue.
 
-- `*-exception-possible`, `label-equivalent-possible`이 붙은 24px 미만 터치 대상은 WCAG 2.5.8의 예외일 수 있다. 위반으로 확정하기 전에 간격, 문장 속 링크 여부, 같은 기능을 하는 큰 대상이 있는지 확인한다.
-- 배경은 DOM 조상만 보고 합성한다. 다른 요소 위에 겹쳐 놓인 글자의 대비는 렌더 화면으로 다시 확인한다.
-- `unknownBackground`에 나온 글자(이미지·그라데이션 배경)는 렌더 화면을 보고 판단하고, 판단할 수 없으면 `검증 필요`로 둔다.
+- Touch targets under 24px tagged `*-exception-possible` or `label-equivalent-possible` may fall under a WCAG 2.5.8 exception. Before confirming a violation, check the spacing, whether it is a link within a sentence, and whether a larger target with the same function exists.
+- Backgrounds are composited from DOM ancestors only. Recheck the contrast of text overlaid on other elements against the rendered screen.
+- Judge text listed in `unknownBackground` (image or gradient backgrounds) by looking at the rendered screen, and if you cannot judge it, mark it `검증 필요`.
 
-로딩·빈 화면·에러 상태는 코드의 분기부터 확인하고, 가능하면 빈 데이터나 실패 응답으로 상태를 재현한다. 재현하지 못하면 코드 근거로 판단하되 렌더 결과는 `검증 필요`로 둔다.
+For loading, empty, and error states, check the code branches first and, where possible, reproduce the state with empty data or a failed response. If you cannot reproduce it, judge from the code but mark the rendered result `검증 필요`.
 
-스크린샷만 받았다면 다음은 확정하지 않고 `검증 필요`로 둔다.
+If you received only screenshots, do not confirm the following; mark them `검증 필요`.
 
-- 실제 글자 크기, 대비 비율, 터치 영역
-- 키보드 포커스, Hover·Press·Loading 피드백
-- 뒤로가기, 제스처, 스크린 리더 동작
-- API·네트워크 상태에 따른 화면
+- Actual font size, contrast ratio, touch targets
+- Keyboard focus, and Hover, Press, and Loading feedback
+- Back navigation, gestures, screen reader behavior
+- Screens that depend on API or network state
 
-측정하지 않은 수치를 만들어내지 않는다. "11px이다" 대신 "보조 텍스트가 본문보다 확연히 작아 보인다"처럼 관찰한 사실을 쓰고 확인 방법을 붙인다.
+Do not invent unmeasured numbers. Instead of "11px이다", write the observed fact, as in "보조 텍스트가 본문보다 확연히 작아 보인다", and add how to check it.
 
-그라데이션·이미지 배경 위 글자의 대비는 CSS 색 값으로 비율을 계산해 확정하지 않는다. 글자 뒤에 실제로 깔리는 색은 렌더 결과에 따라 달라진다. 렌더 화면에서 측정하지 못했다면 "약 2.9:1" 같은 비율을 쓰지 않고 `검증 필요`로 두며, 의심되는 색 구간과 확인 방법을 쓴다.
+Do not confirm the contrast of text on gradient or image backgrounds by computing a ratio from CSS color values. The color actually behind the text depends on the rendered result. If you could not measure it on the rendered screen, do not write a ratio such as "약 2.9:1"; mark it `검증 필요`, and write the suspect color range and how to check it.
 
-## 판정 원칙
+## Judgment Principles
 
-- 실제 사용자 작업을 방해하는 문제를 먼저 다룬다. 취향 차이는 문제로 만들지 않는다.
-- 같은 원인의 문제는 한 건으로 묶는다. 공통 Button 컴포넌트의 터치 영역이 작다면 한 건으로 쓰고 영향받는 위치를 나열한다.
-- 판단을 시작하기 전에 기준표인 [references/review-criteria.md](references/review-criteria.md)를 읽는다. 기준표는 판단할 때 찾아보는 자료이므로, 항목을 하나씩 채우려고 문제를 만들지 않는다.
-- 위계 문제는 "강조가 부족하다"로 끝내지 않는다. 사용자가 먼저 봐야 할 것과 지금 그것과 경쟁하는 요소를 함께 쓴다.
-- 수정안은 기존 디자인 의도와 디자인 시스템을 유지하는 가장 작은 변경으로 낸다. 새 컴포넌트나 새 토큰은 기존 것으로 해결할 수 없을 때만 제안한다.
+- Address issues that hinder real user tasks first. Do not turn differences in taste into issues.
+- Group issues with the same cause into one. If the shared Button component's touch target is small, write it as one issue and list the affected locations.
+- Before starting to judge, read the criteria table, [references/review-criteria.md](references/review-criteria.md). The table is a reference to consult while judging, so do not create issues to fill its items one by one.
+- Do not end a hierarchy issue at "강조가 부족하다". Write what the user must see first together with the elements currently competing with it.
+- Propose fixes as the smallest change that preserves the existing design intent and design system. Propose new components or tokens only when existing ones cannot solve the issue.
 
-## 심각도
+## Severity
 
-기준표의 근거 종류가 기본 심각도를 정한다.
+The basis type in the criteria table sets the default severity.
 
-| 심각도 | 기준 |
+| Severity | Criteria |
 |---|---|
-| 높음 | 핵심 작업을 막거나 크게 방해한다. 또는 WCAG A·AA 위반이 측정이나 코드로 확정됐다. 또는 전자상거래법의 다크 패턴 유형에 해당할 수 있다 |
-| 중간 | 작업은 가능하지만 실수나 지연을 부른다. 또는 플랫폼 가이드(Apple HIG, Material)나 프로젝트 디자인 시스템에 어긋난다 |
-| 낮음 | 이 스킬의 실무 기준에 못 미치거나 일관성이 깨졌지만 사용자 영향이 작다 |
+| 높음 | Blocks or greatly hinders the core task. Or a WCAG A/AA violation is confirmed by measurement or code. Or it may fall under a dark-pattern type of the `전자상거래법` |
+| 중간 | The task is possible but invites mistakes or delays. Or it departs from platform guidelines (Apple HIG, Material) or the project design system |
+| 낮음 | Falls short of this skill's `실무` criteria or breaks consistency, but the user impact is small |
 
-사용자 영향이 기본 심각도와 다르면 한 단계까지 조정하고 이유를 쓴다. 예를 들어 실무 기준 미달이라도 결제 금액처럼 핵심 정보가 읽기 어렵다면 중간으로 올린다. `검증 필요` 항목에는 심각도 대신 확정될 경우의 예상 심각도를 쓴다.
+If the user impact differs from the default severity, adjust by up to one level and write the reason. For example, even a `실무` shortfall is raised to 중간 if core information such as a payment amount is hard to read. For `검증 필요` items, write the expected severity if confirmed instead of a severity.
 
-## 결과
+## Result
 
-맨 앞에 검수 범위를 한 줄로 쓴다. 대상 화면, 확인한 viewport, 근거 수준(실행 측정, 코드, 스크린샷만), 파악한 화면 목적이 들어간다.
+Start with the review scope in one line: the target screen, the viewports checked, the evidence level (실행 측정, 코드, 스크린샷만), and the identified screen purpose.
 
-문제는 심각도 순으로 쓴다. 각 문제에는 다음을 포함한다.
+List issues in order of severity. Include the following in each issue.
 
 - **[심각도] 문제 이름**: 위치(파일과 줄, 또는 화면 영역)
-- **근거**: 측정값, 코드, 관찰 중 무엇인지와 내용. 기준이 있으면 출처를 붙인다(`WCAG 2.5.8 AA`, `전자상거래법(특정옵션의 사전선택)`, `Apple HIG`, `실무 기준`, `프로젝트 토큰`).
-- **영향**: 어떤 사용자가 어떤 작업에서 어떤 어려움을 겪는지
-- **수정안**: 기존 시스템 안에서 가능한 가장 작은 변경
+- **근거**: which of 측정, 코드, or 관찰 it is, and its content. If a standard applies, attach the source (`WCAG 2.5.8 AA`, `전자상거래법(특정옵션의 사전선택)`, `Apple HIG`, `실무 기준`, `프로젝트 토큰`).
+- **영향**: which user has what difficulty in which task
+- **수정안**: the smallest change possible within the existing system
 
-`검증 필요` 항목은 문제 목록과 따로 모으고, 의심하는 이유와 확인 방법을 쓴다.
+Collect `검증 필요` items separately from the issue list, and write the reason for suspicion and how to check.
 
-점수, 문제 개수 목표, 일반적인 칭찬 목록은 쓰지 않는다. 잘 된 점은 수정 과정에서 깨지면 안 되는 결정일 때만 짧게 쓴다. 검수 범위 안에서 문제를 찾지 못했다면 그렇게 쓰고, 화면 전체가 문제없다고 표현하지 않는다.
+Do not write scores, issue-count targets, or lists of generic praise. Mention what was done well briefly, only when it is a decision that must not break during fixes. If you found no issues within the review scope, say so, and do not describe the whole screen as problem-free.
 
-결과는 채팅으로 전달한다. 파일로 저장하는 것은 사용자가 요청한 경우에만 한다.
+Deliver the result in chat. Save it to a file only when the user asks.

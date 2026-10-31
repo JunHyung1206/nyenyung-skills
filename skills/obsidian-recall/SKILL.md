@@ -1,28 +1,28 @@
 ---
 name: obsidian-recall
-description: "Obsidian 볼트의 저장된 기록에서 과거 작업·결정·다음 행동을 찾아 읽기 전용으로 맥락을 복원한다. 파일이나 Git 이력 되돌리기와 현재 채팅만 이어가는 요청에는 사용하지 않는다."
+description: "Find past work, decisions, and next actions in the saved records of an Obsidian vault and restore context read-only (옵시디언 기록 찾기, 맥락 복원). Do not use for reverting files or Git history, or for requests that only continue the current chat."
 ---
 
-# Obsidian에서 맥락 복원
+# Restore Context from Obsidian
 
-저장된 기록을 근거로 이전 작업을 이어갈 맥락을 찾는다. 이 스킬만으로 노트·속성·작업 로그·Git 상태를 바꾸지 않는다.
+Find the context for continuing earlier work, based on saved records. This skill alone does not change notes, properties, work logs, or Git state.
 
-## 대상과 정책 확인
+## Confirm the Target and Policy
 
-사용자가 지정한 볼트나 신뢰할 수 있는 `vaultRoot`를 사용한다. 둘 다 없으면 `~/Obsidian Vault`가 존재하는지 확인한다. 현재 작업 디렉터리가 다른 프로젝트여도 이 경로를 기준으로 처리한다. 볼트가 없거나 대상을 구분할 수 없으면 위치만 묻고 홈 전체를 검색하지 않는다.
+Use the vault the user specified or a trusted `vaultRoot`. If neither is given, check whether `~/Obsidian Vault` exists. Use this path even when the current working directory is another project. If the vault does not exist or the target cannot be determined, ask only for the location; do not search the whole home directory.
 
-대상 볼트의 `AGENTS.md`를 읽어 기록 위치와 조회 도구를 확인한다. 정책에 안내된 스크립트가 있으면 해당 볼트 안의 실제 경로를 확인해 읽기 전용 조회 기능만 사용한다. 정책이 없는 다른 볼트에 이 볼트의 분류·로그 구조를 가정하지 않는다.
+Read the target vault's `AGENTS.md` to confirm where records are kept and which query tools exist. If the policy points to a script, confirm its actual path inside that vault and use only its read-only query functions. Do not assume this vault's classification or log structure in another vault that has no policy.
 
-## 기록 찾기
+## Find Records
 
-경로를 지정했으면 그 노트부터 읽는다. 제목을 지정했으면 파일명과 확인 가능한 별칭을 찾고, 같은 제목이 여러 개면 과정·프로젝트·레벨로 좁힌다. 파일명 검색에서 `.git`, `.obsidian`, 에이전트 설정 폴더는 제외한다.
+If a path is specified, read that note first. If a title is specified, search file names and verifiable aliases; if several notes share the title, narrow them by course, project, or level. Exclude `.git`, `.obsidian`, and agent configuration folders from file-name searches.
 
-대상 노트가 불분명하면 볼트 정책의 최근 일반 작업 기록을 참고한다. 명확한 주제가 있으면 해당 주제의 기록을 찾고, 최근 작업을 이어 달라는 요청이면 최신 기록에서 시작한다. 자료로 대상을 구분할 수 없을 때만 후보를 짧게 제시해 묻는다.
+If the target note is unclear, consult the recent general work records named in the vault policy. If there is a clear topic, find the records on that topic; if the request is to continue recent work, start from the latest record. Briefly present candidates and ask only when the material cannot determine the target.
 
-선택한 기록의 결정·진행 상태를 이해하는 데 필요한 직접 관련 노트만 추가로 읽는다. 내부 링크를 재귀적으로 따라가거나 볼트 전체 본문을 기본 검색 범위로 삼지 않는다. 기록이나 조회 도구가 없으면 파일 검색으로 확인 가능한 범위까지만 복원하고, 없는 기록을 만들지 않는다.
+Read additional notes only when they are directly related and needed to understand the chosen record's decisions and progress. Do not follow internal links recursively or make the full text of the whole vault the default search scope. If there are no records or query tools, restore only as far as file search can confirm, and do not create records that do not exist.
 
-## 복원 결과와 후속 작업
+## Restoration Result and Follow-up Work
 
-기록에서 확인한 문제·제약·결정 이유·진행 상태·남은 문제와 근거 노트 경로를 필요한 만큼 전달한다. 추론과 기록된 사실을 구분한다. 과거 계획은 현재 지시가 아니며 과거 검증 결과는 현재 코드의 통과가 아니다.
+Convey, as much as needed, the problems, constraints, reasons for decisions, progress, and remaining issues confirmed in the records, along with the paths of the supporting notes. Distinguish inference from recorded facts. Past plans are not current instructions, and past verification results do not mean the current code passes.
 
-사용자가 함께 요청한 후속 작업은 복원한 내용을 바탕으로 이어간다. 저장·수정이 추가로 요청되면 그 작업의 지침을 적용하며 복원 자체를 새 작업 기록으로 남기지 않는다.
+Continue any follow-up work the user requested along with the recall, based on the restored content. If saving or editing is additionally requested, apply that work's instructions, and do not record the restoration itself as a new work record.

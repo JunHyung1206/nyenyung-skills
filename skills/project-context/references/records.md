@@ -1,10 +1,10 @@
-# 외부 기록 형식
+# External record format
 
-기록 저장이 요청되었거나 지속 기록에 합의한 범위에서만 사용한다. 기본은 기존 기록의 짧은 현재 요약 갱신이다. 아래는 필요한 내용을 고르는 예시이며 모든 항목을 채우는 양식이 아니다.
+Use this only when saving records was requested or within the scope of an agreed ongoing recording. The default is updating the short current summary of an existing record. The following is an example for choosing what is needed, not a form whose every field must be filled.
 
-## 최소 파일
+## Minimal file
 
-새 프로젝트는 경로 도우미가 반환한 `memory_dir/PROJECT.md` 하나로 시작할 수 있다. 프로젝트 식별·사용자 제약과 다음 작업에 필요한 맥락을 함께 둔다.
+A new project can start with a single `memory_dir/PROJECT.md`, returned by the path helper. Keep project identification, user constraints, and the context needed for the next task together.
 
 ```markdown
 # {프로젝트 이름}
@@ -34,26 +34,26 @@
 - {확인한 경로·심볼·링크} — {참조할 이유}
 ```
 
-프로젝트 목적이나 원본 지도를 이미 확인할 수 있으면 복제하지 않고 연결한다. 최신 결과로 현재 요약을 고치되 중요한 결정 변경과 재개에 필요한 실패 근거를 지우지 않는다. 같은 작업의 반복 실행 기록은 별도 항목으로 계속 추가하지 않는다.
+If the project's purpose or source map can already be checked elsewhere, link to it instead of copying it. Update the current summary with the latest results, but do not delete important decision changes or the failure evidence needed to resume. Do not keep adding repeated runs of the same work as separate entries.
 
-예시의 항목 수나 배치를 채우기 위해 내용을 만들지 않는다. 여러 검사나 다음 행동이 서로 독립적이면 나누고, 반드시 순서대로 수행해야 하는 행동에만 번호를 붙인다. 이유를 설명하는 문단까지 모두 목록이나 표로 바꾸지 않는다.
+Do not invent content to fill the number or layout of items in the example. Split checks or next actions that are independent of each other, and number only actions that must be performed in order. Do not turn even the paragraphs that explain reasons into lists or tables.
 
-## 파일을 나눌 때
+## When splitting files
 
-- 기존 `tasks/작업ID.md`가 해당 작업을 다루면 그 파일을 갱신한다. 브랜치 변경만으로 새 논리적 작업을 만들지 않는다.
-- 독립된 작업들을 한 요약으로 구분하기 어려울 때만 작업별 파일을 나눈다. 확인된 이슈가 있으면 `issue-번호-주제.md`, 없으면 `주제.md`처럼 식별 가능한 이름을 쓰고 충돌을 확인한다.
-- `INDEX.md`는 작업을 찾기 어려워졌을 때 추가하고 주제·상태·링크만 둔다. 현재 요약과 검증 내용을 색인에 복제하지 않는다.
-- `knowledge/`의 `pitfalls.md`·`decisions.md`는 정리 단계가 관리한다([knowledge 기록](knowledge.md)). 그 밖의 지식 정리 파일과 `archive/`는 요청되었거나 합의한 정책에서 요구할 때만 추가한다. 기존 기록은 새 형식에 맞추려고 일괄 이동·재작성하지 않는다.
+- If an existing `tasks/작업ID.md` covers the work, update that file. Do not create a new logical task merely because the branch changed.
+- Split into per-task files only when independent tasks are hard to tell apart in one summary. Use an identifiable name, such as `issue-번호-주제.md` when there is a confirmed issue or `주제.md` otherwise, and check for name collisions.
+- Add `INDEX.md` when work has become hard to find, and keep only topic, status, and link in it. Do not copy the current summary or verification details into the index.
+- `pitfalls.md` and `decisions.md` in `knowledge/` are managed by the wrap-up step ([knowledge records](knowledge.md)). Add other knowledge-organizing files and `archive/` only when requested or required by an agreed policy. Do not bulk-move or rewrite existing records to fit a new format.
 
-외부 기록끼리는 상대 Markdown 링크를 사용한다. 저장소 원본은 확인한 checkout 기준의 경로·심볼로 적는다. 사용자가 열어 볼 링크는 확인한 절대 경로를 사용한다.
+Use relative Markdown links between external records. Write repository sources as paths and symbols based on the checked checkout. For links the user will open, use the checked absolute path.
 
-## 상세 추적이 요청된 경우
+## When detailed tracking is requested
 
-조건별 추적에 합의했다면 완료 조건 ID·구현 상태·검증 상태·근거를 한 표로 관리한다. 상태 요약과 여러 표에 같은 내용을 반복하지 않는다.
+If condition-by-condition tracking was agreed, manage completion condition IDs, implementation status, verification status, and evidence in one table. Do not repeat the same content in a status summary and in several tables.
 
-- 확정된 필수 조건만 분모로 삼고 `구현 M/N, 검증 V/N`을 계산한다. 범위가 바뀌면 변경 이유를 남긴다. 조건이 미확정이면 비율을 만들지 않는다.
-- 검증에는 실제 명령·결과·한계와 실행 위치·환경·코드 기준을 재현에 필요한 만큼 남긴다. HEAD로 미커밋 코드를 식별했다고 주장하지 않는다. digest·diff·별도 증거 파일은 식별 문제가 있을 때만 사용한다.
-- 관련 코드나 환경이 바뀌면 이전 결과는 보존하되 현재 조건을 재확인 필요로 둔다. 예상 출력이나 과거의 “통과” 요약을 실제 실행 근거로 삼지 않는다.
-- `done`은 현재 범위의 조건과 필요한 품질 게이트가 충족된 상태다. `active`는 미완료, `paused`는 사용자 보류, `blocked`는 외부 의존과 해제 조건이 있는 중단에 사용한다. 구현·검증·배포·운영 상태는 혼동하지 않는다.
+- Use only settled required conditions as the denominator, and compute `구현 M/N, 검증 V/N`. When the scope changes, record the reason for the change. If the conditions are not settled, do not produce ratios.
+- For verification, keep the actual command, result, and limits, plus the execution location, environment, and code baseline as far as needed to reproduce. Do not claim that HEAD identifies uncommitted code. Use a digest, diff, or separate evidence file only when there is an identification problem.
+- When the related code or environment changes, preserve the earlier result but mark the current condition as needing recheck. Do not use expected output or a past "passed" summary as evidence of an actual run.
+- `done` means the conditions of the current scope and the required quality gates are met. Use `active` for incomplete, `paused` for on hold by the user, and `blocked` for a stop that has an external dependency and a condition for unblocking. Do not confuse implementation, verification, deployment, and operational status.
 
-저장소 문서나 기존 계획은 참조할 원본이다. 개인 기록을 남긴다는 이유로 그 파일에 상태를 덧쓰지 않는다.
+Repository documents and existing plans are sources to reference. Do not write status into those files just because you are keeping personal records.

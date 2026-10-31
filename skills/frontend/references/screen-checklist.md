@@ -1,93 +1,93 @@
-# 화면 점검표
+# Screen Checklist
 
-구현을 마친 뒤 해당하는 항목만 확인하고 고친다. 항목을 채우려고 요소를 더하지 않는다.
+After finishing implementation, check only the applicable items and fix them. Do not add elements just to satisfy an item.
 
-## 1. 일과 순서
+## 1. Task and Order
 
-- 사용자가 가장 먼저 봐야 할 것이 가장 먼저 보인다.
-- 정보가 사용자의 판단 순서대로 놓였다. 상품 상세는 무엇인가 → 평점 → 가격 → 수량 → 구매, 관리 화면은 처리할 상태 → 대상 → 세부 순서다.
-- 문구가 사실과 맞다. 사용자가 바꿀 수 있는 값(수량, 기간)을 제목에 고정해 쓰지 않는다.
-- 가벼운 요소는 가볍게 둔다. 메뉴·프로필 레이어의 속성값을 굵게 하거나 색을 넣어 핵심 정보만큼 강조하지 않는다. 강조할 행동 하나만 버튼으로 만든다.
+- What the user must see first is visible first.
+- Information is placed in the user's decision order. For product detail: what it is → rating → price → quantity → purchase; for admin screens: status to handle → target → details.
+- Copy matches the facts. Do not fix user-changeable values (quantity, period) into titles.
+- Keep light elements light. Do not bold or color attribute values in menu and profile layers to emphasize them as much as core information. Make only the one action to emphasize a button.
 
-## 2. 덜어내기
+## 2. Subtract
 
-- 장식 효과(그림자, 그라데이션, glow, inner shadow)를 빼도 의미가 남으면 뺀다.
-- 효과를 남긴다면 면적이 작은 요소에만, 눈에 띄지 않을 만큼 약하게 쓴다. 큰 면적에 glow를 넣으면 화면 전체가 무거워진다.
-- 입체감의 방향이 계층과 맞는다. 바닥(토글 트랙, 진행 바 배경)은 파여 보이고 활성 요소(토글 손잡이, 진행 바)는 올라와 보인다. 둘 다 튀어나와 보이면 계층이 사라진다.
-- 색은 의미가 있는 곳에만 쓴다. 상태 뱃지와 차트의 색은 구분에 필요하므로 둔다. 채도 높은 색이 콘텐츠보다 먼저 보이지 않는다. 상태를 강조할 때는 배경을 채우지 않고 테두리 색만 진하게 해도 충분하다.
-- 구분선은 여백으로 구분되지 않을 때만 쓰고 내용보다 연하게 둔다. 기본 상태의 테두리가 hover처럼 보이지 않는다.
-- 맥락상 뻔한 라벨(금액 앞의 "가격"), 카드마다 반복되는 문구("전월 대비"), 뱃지 안의 중복 단어와 아이콘("20% 할인 혜택" + 아이콘 → "20%")을 지웠다.
+- If meaning remains after removing a decorative effect (shadow, gradient, glow, inner shadow), remove it.
+- If you keep an effect, use it only on small-area elements, faintly enough to go unnoticed. Glow on a large area makes the whole screen heavy.
+- The direction of depth matches the hierarchy. Bases (toggle track, progress bar background) look recessed, and active elements (toggle knob, progress bar) look raised. If both look raised, the hierarchy disappears.
+- Use color only where it carries meaning. Keep status badge and chart colors, because they are needed for distinction. Saturated colors are not seen before the content. To emphasize a status, darkening only the border color, without filling the background, is enough.
+- Use dividers only when whitespace cannot separate, and keep them lighter than the content. Default-state borders do not look like hover.
+- Removed labels obvious from context ("가격" before an amount), phrases repeated on every card ("전월 대비"), and duplicate words and icons inside badges ("20% 할인 혜택" + icon → "20%").
 
-## 3. 위계
+## 3. Hierarchy
 
-- 색을 빼도 위계가 남는다. 핵심 수치는 크기로 키우고, 부가 정보는 작고 연하게 둔다.
-- 글꼴은 한 가족을 쓰고, 위계는 크기·굵기·색·줄 높이로 만든다. 대부분 Regular와 Medium을 쓰고, 굵게는 제목과 핵심 수치에만 쓴다. 어두운 배경에서 얇아 보이는 글자는 Medium 이상으로 올린다.
-- 주요 행동이 가장 눈에 띄되 과장되지 않는다. 전부 대문자, 과도한 크기, 장식 효과로 강조하지 않는다.
-- 본문은 읽히되 제목과 경쟁하지 않는다. 줄 높이는 1.5 안팎, 색은 제목보다 약하게 둔다.
+- Hierarchy remains without color. Enlarge key figures through size, and keep supporting information small and light.
+- Use one font family, and build hierarchy with size, weight, color, and line height. Use mostly Regular and Medium, and use bold only for titles and key figures. Raise text that looks thin on dark backgrounds to Medium or heavier.
+- The primary action stands out most without being exaggerated. Do not emphasize it with all caps, excessive size, or decorative effects.
+- Body text is readable without competing with titles. Keep line height around 1.5 and color weaker than titles.
 
-## 4. 밀도와 간격
+## 4. Density and Spacing
 
-- 화면 종류에 맞는 밀도다. 운영형 화면은 정보가 많아서 일반 웹페이지처럼 여백과 컨트롤을 크게 쓰면 한 화면에 보이는 정보가 줄어든다.
-- 그룹 사이 간격이 그룹 안 간격보다 넓다. 카드 사이가 12px인데 카드 안 간격이 더 넓으면 하나로 묶여 보이지 않는다.
-- 모든 요소가 같은 정렬선을 따른다. 내용이 왼쪽 24px에서 시작하면 화면 전체가 같은 여백을 쓴다.
-- 여백이 넓어서 섹션 사이 연결이 끊기지 않는다. 여백은 많을수록 좋은 것이 아니라 요소 사이의 관계를 보여주는 수단이다.
-- 실제 크기로 확인했다. 넓은 화면에서 한 줄에 들어가는 카드를 처음부터 여러 줄로 나누지 않고, 화면이 좁아질 때만 줄을 바꾼다.
+- Density fits the screen type. Operational screens hold a lot of information, so using large whitespace and controls like an ordinary web page reduces the information visible on one screen.
+- Spacing between groups is wider than spacing within groups. If cards are 12px apart but the spacing inside a card is wider, each card does not read as one group.
+- All elements follow the same alignment lines. If content starts 24px from the left, the whole screen uses the same margin.
+- Whitespace is not so wide that it breaks the connection between sections. More whitespace is not better; whitespace is a means of showing the relationships between elements.
+- Checked at actual size. Do not split cards that fit on one line on a wide screen into multiple lines from the start; wrap only when the screen narrows.
 
-### 출발값
+### Starting Values
 
-프로젝트 기준과 컴포넌트 라이브러리를 모두 쓸 수 없을 때 쓰는 값이다. 프로젝트 기준이 있으면 그것을 따른다.
+Use these values when neither project standards nor a component library is available. If project standards exist, follow them.
 
-| 항목 | 운영형 화면 | 서비스형 모바일 화면 |
+| Item | Operational screen | Service mobile screen |
 |---|---|---|
-| 화면 가장자리 여백 | 12~16px | 16~24px |
-| 카드 사이 간격 | 12~16px | 12~16px |
-| 카드·패널 안 여백 | 16~24px | 16~20px |
-| 버튼 높이 | 32~36px (좌우 16px, 상하 8px) | 44~48px |
-| 본문·버튼·표 글자 | 14px | 15~16px |
-| 탭·보조 글자 | 12~13px | 13~14px |
-| 패널·레이어 제목 | 16px | 18~20px |
-| 모서리 | 카드 8px, 작은 요소 4px | 카드 12px |
-| 드롭다운 레이어 폭 | 메뉴 280~320px, 알림 목록 480px 이하 | 화면 폭 |
+| Screen edge margin | 12~16px | 16~24px |
+| Gap between cards | 12~16px | 12~16px |
+| Card and panel padding | 16~24px | 16~20px |
+| Button height | 32~36px (16px left/right, 8px top/bottom) | 44~48px |
+| Body, button, and table text | 14px | 15~16px |
+| Tab and secondary text | 12~13px | 13~14px |
+| Panel and layer titles | 16px | 18~20px |
+| Corner radius | Cards 8px, small elements 4px | Cards 12px |
+| Dropdown layer width | Menus 280~320px, notification lists 480px or less | Screen width |
 
-## 5. 포맷과 일관성
+## 5. Format and Consistency
 
-- 반복 요소(카드, 행, 알림)가 같은 포맷을 따른다. 시간·상태·아이콘의 위치와 배열 방향이 인스턴스마다 다르지 않다.
-- 같은 역할은 같은 컴포넌트와 같은 형태를 쓴다. 한 화면의 같은 종류 목록 중 하나만 카드형이고 다른 하나는 풀폭이지 않다.
-- 항목이 적은 그룹을 늘려서 채우지 않는다. 같은 역할의 카드 크기가 개수에 따라 달라지지 않는다.
-- 컴포넌트가 변형을 감당한다. 버튼 아이콘을 앞이나 뒤에 붙일 수 있고, 긴 텍스트에서 깨지지 않는다.
-- 아이콘이 한 스타일(채움·선, 굵기, 크기)을 쓴다. 아이콘마다 다른 색을 넣지 않는다.
-- 이미지가 목록 안에서도 어울린다. 배경·조명·구도가 일관되고, 파는 단위와 맞는 사진을 쓴다(무게로 파는 상품에 낱개 사진을 쓰지 않는다).
+- Repeated elements (cards, rows, notifications) follow the same format. The position and arrangement direction of time, status, and icons do not vary between instances.
+- The same role uses the same component and the same form. Among same-kind lists on one screen, one is not card-style while another is full-width.
+- Do not stretch groups with few items to fill space. Same-role card sizes do not vary with their count.
+- Components handle variants. Button icons can go before or after the label, and long text does not break the component.
+- Icons use one style (filled or outline, weight, size). Do not give each icon a different color.
+- Images fit together within a list. Background, lighting, and composition are consistent, and photos match the selling unit (do not use a single-piece photo for a product sold by weight).
 
-## 6. 상태와 경계
+## 6. States and Boundaries
 
-- Hover·선택 배경이 들어갈 여백을 기본 상태부터 확보했다. Hover할 때만 padding을 넣으면 그 항목만 안으로 밀려 정렬이 흔들린다.
-- 떠 있는 레이어가 배경과 구분된다. 배경과 톤이 같으면 얇은 경계선을 넣는다. 복잡해 보여도 경계가 보이지 않으면 레이어가 떴는지 알 수 없다.
-- 드롭다운·팝오버에 모달처럼 화면 전체 딤이나 강한 블러를 깔지 않는다.
-- 이미지 위의 아이콘과 글자가 어떤 이미지에서도 보인다. 반투명 배경이나 얇은 외곽선을 둔다.
-- 데스크톱 화면이면 hover를 설계하고, 공통으로 focus·disabled·loading 상태가 있다.
+- Space for hover and selection backgrounds is reserved from the default state. Adding padding only on hover pushes just that item inward and disturbs alignment.
+- Floating layers are distinguishable from the background. If the tone matches the background, add a thin border. Even if it looks busy, without a visible boundary you cannot tell that the layer is floating.
+- Do not put a full-screen dim or strong blur behind dropdowns and popovers as with modals.
+- Icons and text on images stay visible on any image. Add a translucent background or a thin outline.
+- On desktop screens, design hover; in all cases, focus, disabled, and loading states exist.
 
-## 7. 실제 데이터
+## 7. Real Data
 
-- 데이터를 끝까지 채워 봤다. 항목이 많을 때, 0개일 때, 긴 텍스트, 큰 숫자를 확인한다.
-- 0개일 때 빈 상태가 이유와 다음 행동 하나를 보여준다. 처음 쓰는 사용자에게는 만들기 버튼을, 검색·필터 결과가 없으면 조건을 푸는 방법을 둔다. "데이터가 없습니다"에서 끝내지 않는다.
-- 바뀌는 콘텐츠를 바꿔 봤다. 밝은 이미지와 어두운 이미지, 짧은 이름과 긴 이름을 넣어 본다.
-- 레이어가 내용이 가장 많을 때도 화면을 넘지 않는다. 최대 높이, 내부 스크롤, 화면 끝과의 여백을 둔다.
+- Filled the data to the limit. Check many items, zero items, long text, and large numbers.
+- With zero items, the empty state shows the reason and one next action. Give first-time users a create button; when search or filter results are empty, show how to loosen the conditions. Do not stop at "데이터가 없습니다".
+- Swapped the changing content. Try bright and dark images, and short and long names.
+- Layers do not overflow the screen even with the most content. Set a max height, internal scrolling, and a margin from the screen edge.
 
-## 8. 행동 흐름
+## 8. Action Flow
 
-서비스형 화면에서 특히 확인한다.
+Check these especially on service screens.
 
-- 함께 쓰는 컨트롤이 붙어 있다. 수량 선택과 구매 버튼, 필터와 결과 수. 단위(kg, 개)는 컨트롤 안에 둔다.
-- 누르기 전에 결과가 보인다. 구매 버튼 안의 총액, 일괄 처리 버튼의 선택 건수.
-- 긴 화면에서 주요 행동이 스크롤한 뒤에도 멀어지지 않는다.
-- 스크롤해도 지금 보는 대상(상품명, 주문 번호)을 잃지 않는다.
-- 자주 고르는 값을 한 번에 고를 수 있다. 실제 사용 데이터가 있을 때만 프리셋을 두고, 직접 입력은 유지한다.
-- 입력 방식이 입력 빈도와 정밀도에 맞다. 자주, 정확히 넣는 숫자(수량, 무게, 금액)는 숫자 입력이나 stepper로 받는다. 휠·슬라이더는 가입 때 한 번 넣는, 범위가 정해진 값에만 쓴다.
-- 검색창을 눌렀을 때 빈 화면이 아니다. 최근 검색이나 자주 찾는 항목을 보여주고, 바로 입력하는 사용자를 막지 않는다.
-- 무료 체험·정기결제는 첫 결제일과 금액, 종료 전 알림, 해지 방법을 결제 버튼 가까이에 일정으로 보여준다. 알림은 실제로 보내는 경우에만 약속한다.
-- 시스템이 아는 값은 기본값으로 채웠다. 동의, 유료 옵션, 정기결제는 미리 고르지 않았다.
-- 가입·결제를 요구하기 전에 결과의 일부를 실제로 보여준다. 결과를 가린 채 가입부터 요구하지 않는다.
-- 거절이 수락만큼 쉽다. 닫기·거절 버튼을 찾기 어렵게 작거나 흐리게 두지 않고, 문구는 "나중에", "괜찮습니다"처럼 중립적으로 쓴다. "혜택을 포기할게요"처럼 거절하는 사용자를 탓하지 않는다.
-- 남은 시간, 재고, 진행률, 할인 전 가격은 실제 값만 보여준다. 처음 보이는 가격에 필수 비용(배송비, 수수료)을 빼지 않는다.
+- Controls used together sit together: quantity selector and purchase button, filters and result count. Put units (kg, 개) inside the control.
+- Results are visible before pressing: the total inside the purchase button, the selected count on a bulk-action button.
+- On long screens, the primary action does not drift away after scrolling.
+- Scrolling does not lose the current subject (product name, order number).
+- Frequently chosen values can be chosen in one step. Add presets only when real usage data exists, and keep direct input.
+- The input method fits input frequency and precision. Take numbers entered often and precisely (quantity, weight, amount) through a number input or stepper. Use wheels and sliders only for bounded values entered once at sign-up.
+- Tapping the search box does not show a blank screen. Show recent searches or frequently searched items, and do not block users who type immediately.
+- For free trials and subscriptions, show the first charge date and amount, a reminder before it ends, and how to cancel, as a schedule near the payment button. Promise a reminder only if one is actually sent.
+- Values the system knows are prefilled as defaults. Consent, paid options, and subscriptions are not preselected.
+- Part of the result is actually shown before sign-up or payment is required. Do not require sign-up while hiding the result.
+- Declining is as easy as accepting. Do not make close or decline buttons hard to find by making them small or faint, and use neutral copy such as "나중에" or "괜찮습니다". Do not blame users who decline, as in "혜택을 포기할게요".
+- Show only real values for time remaining, stock, progress, and pre-discount prices. Do not leave required costs (shipping, fees) out of the first price shown.
 
-주요 행동 유지, 대상 유지, 프리셋, 기본값, 요구 시점, 검색 첫 화면 항목이 요청 범위를 넘는 기능이면 구현하지 않고 제안한다. 거절과 실제 값 항목은 범위와 관계없이 지킨다.
+If the items on keeping the primary action close, keeping the current subject, presets, defaults, request timing, or the search first screen call for features beyond the requested scope, propose them instead of implementing them. Follow the decline and real-value items regardless of scope.

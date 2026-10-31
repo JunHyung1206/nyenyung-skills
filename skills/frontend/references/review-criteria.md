@@ -1,156 +1,156 @@
-# UI 검수 기준표
+# UI Review Criteria
 
-판단할 때 찾아보는 기준이다. 항목을 모두 채우려고 문제를 만들지 않는다. 각 기준에는 근거 종류와 확인 방법을 붙였다.
+Criteria to consult while judging. Do not create issues just to fill every item. Each criterion carries its basis type and how to check it.
 
-## 근거 종류
+## Basis Types
 
-| 표기 | 뜻 | 기본 심각도 |
+| Notation | Meaning | Default severity |
 |---|---|---|
-| `WCAG x.x.x A·AA` | WCAG 2.2의 성공 기준 | 높음 |
-| `전자상거래법` | 전자상거래법의 온라인 다크 패턴 금지 규정(2025년 2월 시행, 공정위 6개 유형) | 높음 |
-| `플랫폼` | Apple HIG, Material Design 가이드 | 중간 |
-| `프로젝트` | 프로젝트의 디자인 토큰과 공통 컴포넌트 | 중간 |
-| `실무` | 이 스킬이 쓰는 품질 기준. WCAG 요구사항이 아니다 | 낮음 |
+| `WCAG x.x.x A·AA` | A WCAG 2.2 success criterion | 높음 |
+| `전자상거래법` | The online dark-pattern prohibitions of the Electronic Commerce Act (in force since February 2025; the Fair Trade Commission's six types) | 높음 |
+| `플랫폼` | Apple HIG, Material Design guidelines | 중간 |
+| `프로젝트` | The project's design tokens and shared components | 중간 |
+| `실무` | Quality standards this skill uses. Not WCAG requirements | 낮음 |
 
-`실무` 기준과 프로젝트 기준이 다르면 프로젝트 기준을 따른다.
+When a `실무` criterion differs from the project standard, follow the project standard.
 
-## A. 시각 위계
+## A. Visual Hierarchy
 
-모두 `관찰`로 확인한다. 장식 효과와 반복 문구는 코드로도 찾을 수 있다.
+Check all of these by `관찰`. Decorative effects and repeated phrases can also be found in code.
 
-- 사용자가 처음 봐야 할 정보가 분명하다.
-- 정보가 사용자의 판단 순서대로 놓이고, 함께 읽는 정보(금액과 증감률, 상품명과 평점)가 떨어져 있지 않다.
-- Primary Action이 하나의 핵심 행동으로 보이고, Secondary Action과 시선을 다투지 않는다. 전부 대문자, 과도한 크기, 장식 효과로 과장하지도 않는다.
-- 제목, 본문, 메타데이터의 계층이 구분된다.
-- 색을 빼도 위계가 남는다. 핵심 수치와 제목은 크기·굵기로 구분하고, 색은 상태와 주요 행동에 쓴다.
-- 장식 요소가 중요한 정보보다 강하지 않다. 그림자, 그라데이션, glow, inner shadow가 여러 요소에 겹쳐 시선을 흩뜨리지 않는다.
-- 메뉴나 설정 레이어처럼 가벼운 요소를 핵심 정보만큼 강조하지 않는다.
-- 맥락상 뻔한 라벨(금액 앞의 "가격"), Card마다 반복되는 문구, Badge 안의 중복 단어가 없다.
-- 완료되거나 비활성인 항목을 흐리게 처리해도 필요한 정보는 읽힌다.
-- Badge, Chip, 강조색이 한 화면에 너무 많지 않고, 강조색 하나가 여러 의미를 동시에 맡지 않는다.
+- The information the user must see first is clear.
+- Information is placed in the user's decision order, and information read together (amount and change rate, product name and rating) is not separated.
+- The Primary Action reads as the one core action and does not compete with Secondary Actions for attention. It is also not exaggerated with all caps, excessive size, or decorative effects.
+- Titles, body text, and metadata are distinguishable levels.
+- Hierarchy remains without color. Key figures and titles are distinguished by size and weight, and color is used for status and primary actions.
+- Decorative elements are not stronger than important information. Shadows, gradients, glow, and inner shadow do not stack across many elements and scatter attention.
+- Light elements such as menu or settings layers are not emphasized as much as core information.
+- There are no labels obvious from context ("가격" before an amount), phrases repeated on every Card, or duplicate words inside Badges.
+- Completed or inactive items stay readable for the information needed, even when dimmed.
+- One screen does not have too many Badges, Chips, or accent colors, and one accent color does not carry several meanings at once.
 
-문제를 쓸 때는 사용자가 먼저 봐야 할 것과 지금 경쟁하는 요소를 함께 쓴다.
+When writing an issue, write both what the user must see first and the elements currently competing with it.
 
-## B. 레이아웃과 간격
+## B. Layout and Spacing
 
-| 기준 | 근거 | 확인 |
+| Criterion | Basis | Check |
 |---|---|---|
-| 같은 역할의 컴포넌트가 같은 정렬을 쓰고 좌우 정렬선이 흔들리지 않는다 | 실무 | 관찰 |
-| 그룹 사이 간격이 그룹 안 간격보다 넓어 묶음이 보인다(Section 사이와 컴포넌트 내부 간격이 구분된다) | 실무 | 관찰 |
-| 반복 요소(List Item, Card, Row)의 높이, 내부 정렬, Padding이 일관된다 | 실무 | 관찰, 코드 |
-| 항목 수가 적은 그룹을 늘려서 채우지 않는다. 같은 역할의 Card 크기가 개수에 따라 달라지지 않는다 | 실무 | 관찰, 코드(개수에 따라 늘어나는 `flex: 1` 같은 폭) |
-| Hover·선택 배경의 여백이 기본 상태부터 확보돼, 상태가 바뀔 때 항목이 밀리거나 정렬선이 흔들리지 않는다 | 실무 | 코드(`:hover`에서만 바뀌는 padding·margin·border 두께), 측정 |
-| 화면 종류에 맞는 밀도다. 대시보드·관리자 화면이 일반 웹페이지처럼 넓은 여백과 큰 컨트롤을 쓰지 않고, 어떤 화면이든 과한 여백이 Section 사이 연결을 끊지 않는다 | 실무 | 관찰, 측정 |
-| 구분선이 여백으로 구분되지 않는 곳에만 있고 내용보다 진하지 않다 | 실무 | 관찰 |
-| 아이콘이 한 스타일(채움·선, 굵기, 크기)을 쓴다 | 실무 | 관찰, 코드 |
-| 간격 값이 프로젝트 스케일(예: 4px·8px 단위 토큰)을 따르고 임의 값이 반복되지 않는다 | 프로젝트 | 코드(`mt-[13px]` 같은 임의 값, 인라인 px) |
-| 모든 내용을 Card로 감싸서 오히려 구조가 복잡해지지 않는다 | 실무 | 관찰 |
-| 모바일에서 화면 가장자리와 콘텐츠 사이에 여백이 있다(흔히 16~20px) | 실무 | 측정 |
-| 하단 CTA나 Navigation이 마지막 콘텐츠를 가리지 않는다(스크롤 끝에서 확인) | 실무 | 측정 |
+| Same-role components use the same alignment, and left and right alignment lines do not waver | 실무 | 관찰 |
+| Spacing between groups is wider than spacing within groups, so groupings are visible (spacing between Sections is distinct from spacing inside components) | 실무 | 관찰 |
+| Repeated elements (List Item, Card, Row) have consistent height, internal alignment, and Padding | 실무 | 관찰, 코드 |
+| Groups with few items are not stretched to fill space. Same-role Card sizes do not vary with their count | 실무 | 관찰, 코드 (widths such as `flex: 1` that grow with the count) |
+| Space for hover and selection backgrounds is reserved from the default state, so items do not shift and alignment lines do not waver when the state changes | 실무 | 코드 (padding, margin, or border width that changes only in `:hover`), 측정 |
+| Density fits the screen type. Dashboards and admin screens do not use wide whitespace and large controls like an ordinary web page, and on any screen excessive whitespace does not break the connection between Sections | 실무 | 관찰, 측정 |
+| Dividers appear only where whitespace cannot separate, and are not darker than the content | 실무 | 관찰 |
+| Icons use one style (filled or outline, weight, size) | 실무 | 관찰, 코드 |
+| Spacing values follow the project scale (for example, 4px or 8px unit tokens), and arbitrary values do not repeat | 프로젝트 | 코드 (arbitrary values such as `mt-[13px]`, inline px) |
+| Wrapping all content in Cards does not make the structure more complex | 실무 | 관찰 |
+| On mobile, there is a margin between the screen edge and the content (commonly 16~20px) | 실무 | 측정 |
+| A bottom CTA or Navigation does not cover the last content (check at the end of the scroll) | 실무 | 측정 |
 
-프로젝트 스케일을 확인하지 못했다면 시각적 불일치만 지적하고 px 오차를 만들지 않는다.
+If you could not confirm the project scale, point out only the visual inconsistency and do not make up px discrepancies.
 
-## C. 글자와 가독성
+## C. Text and Readability
 
-| 기준 | 근거 | 확인 |
+| Criterion | Basis | Check |
 |---|---|---|
-| 한글 본문은 14~16px 이상 | 실무 | 측정 |
-| Button과 주요 Label은 14px 이상 | 실무 | 측정 |
-| 보조 텍스트도 12px 미만을 쓰지 않는다 | 실무 | 측정 |
-| 여러 줄 본문의 줄 높이는 1.4~1.6 | 실무 | 측정 |
-| 한 화면의 글자 크기와 굵기 종류가 불필요하게 많지 않다 | 실무 | 측정, 관찰 |
-| 작은 글자와 낮은 대비를 함께 쓰지 않는다 | 실무 | 측정 |
-| 중요한 정보에 과도한 자간을 쓰지 않는다 | 실무 | 측정 |
-| 한글 문장이 단어 중간에서 줄바꿈되지 않는다(`word-break: keep-all` 여부) | 실무 | 코드, 관찰 |
-| 말줄임표 때문에 이름, 금액, 날짜 같은 핵심 정보가 사라지지 않는다(긴 데이터로 확인) | 실무 | 측정 |
-| 같은 역할의 Label과 Caption이 화면마다 다른 크기를 쓰지 않는다 | 프로젝트 | 코드 |
-| 브라우저 200% 확대에서 내용이나 기능이 사라지지 않는다 | WCAG 1.4.4 AA | 측정 |
-| 사용자가 줄 높이 1.5, 자간 0.12em으로 바꿔도 글자가 잘리지 않는다(텍스트 컨테이너의 고정 height와 `overflow: hidden` 조합을 의심) | WCAG 1.4.12 AA | 코드 |
+| Korean body text is 14~16px or larger | 실무 | 측정 |
+| Buttons and primary Labels are 14px or larger | 실무 | 측정 |
+| Even secondary text does not go below 12px | 실무 | 측정 |
+| Multi-line body text has a line height of 1.4~1.6 | 실무 | 측정 |
+| One screen does not have unnecessarily many font sizes and weights | 실무 | 측정, 관찰 |
+| Small text and low contrast are not used together | 실무 | 측정 |
+| Important information does not use excessive letter spacing | 실무 | 측정 |
+| Korean sentences do not break in the middle of a word (whether `word-break: keep-all` is set) | 실무 | 코드, 관찰 |
+| Ellipses do not hide key information such as names, amounts, and dates (check with long data) | 실무 | 측정 |
+| Same-role Labels and Captions do not use different sizes on different screens | 프로젝트 | 코드 |
+| At 200% browser zoom, no content or functionality is lost | WCAG 1.4.4 AA | 측정 |
+| Text is not clipped when the user changes line height to 1.5 and letter spacing to 0.12em (suspect a fixed height on a text container combined with `overflow: hidden`) | WCAG 1.4.12 AA | 코드 |
 
-## D. 색과 접근성
+## D. Color and Accessibility
 
-| 기준 | 근거 | 확인 |
+| Criterion | Basis | Check |
 |---|---|---|
-| 일반 텍스트 대비 4.5:1 이상 | WCAG 1.4.3 AA | 측정 |
-| 큰 텍스트(24px 이상, 또는 굵게 18.66px 이상) 대비 3:1 이상 | WCAG 1.4.3 AA | 측정 |
-| 입력창 경계, 포커스 표시, 의미를 전달하는 아이콘 등 UI 구성 요소와 상태 그래픽의 대비 3:1 이상 | WCAG 1.4.11 AA | 측정 |
-| 비활성 상태는 일반 상태와 구분되면서도 Label은 읽힌다(WCAG는 비활성 요소를 대비 요건에서 제외한다) | 실무 | 측정 |
-| Priority, Status, Error, 선택 상태, 링크를 색만으로 구분하지 않는다 | WCAG 1.4.1 A | 관찰 |
-| Error는 색 외에 텍스트로 무엇이 잘못됐는지 알린다 | WCAG 3.3.1 A | 코드, 관찰 |
-| Icon-only Button에 접근 가능한 이름이 있다(`aria-label`, 숨긴 텍스트 등) | WCAG 4.1.2 A | 코드, 측정 |
-| 의미 있는 이미지에 대체 텍스트가 있다 | WCAG 1.1.1 A | 코드 |
-| 키보드로 모든 기능에 도달할 수 있고 순서가 화면 흐름과 맞다 | WCAG 2.1.1 A, 2.4.3 A | 측정(Tab 이동) |
-| 포커스 표시가 보인다(대체 없이 `outline: none`을 쓰면 의심) | WCAG 2.4.7 AA | 코드, 측정 |
-| 고정 헤더나 하단 바가 포커스된 요소를 완전히 가리지 않는다 | WCAG 2.4.11 AA | 측정 |
-| Hover에만 있는 중요한 정보가 없다(터치 기기에는 Hover가 없다) | 실무 | 코드 |
-| 이미지 위에 놓인 아이콘·글자가 밝은 이미지와 어두운 이미지에서 모두 보인다(반투명 배경, 외곽선). 지금 이미지에서 대비가 모자라면 WCAG 기준으로, 다른 이미지에서만 모자라면 실무 기준으로 판정한다 | WCAG 1.4.3·1.4.11 AA, 실무 | 측정(이미지 교체), 코드 |
+| Normal text contrast is 4.5:1 or higher | WCAG 1.4.3 AA | 측정 |
+| Large text (24px or larger, or bold 18.66px or larger) contrast is 3:1 or higher | WCAG 1.4.3 AA | 측정 |
+| UI components and state graphics, such as input borders, focus indicators, and icons that convey meaning, have 3:1 contrast or higher | WCAG 1.4.11 AA | 측정 |
+| The disabled state is distinguishable from the normal state while its Label stays readable (WCAG exempts disabled elements from contrast requirements) | 실무 | 측정 |
+| Priority, Status, Error, selected state, and links are not distinguished by color alone | WCAG 1.4.1 A | 관찰 |
+| An Error states in text, beyond color, what went wrong | WCAG 3.3.1 A | 코드, 관찰 |
+| Icon-only Buttons have an accessible name (`aria-label`, hidden text, etc.) | WCAG 4.1.2 A | 코드, 측정 |
+| Meaningful images have alternative text | WCAG 1.1.1 A | 코드 |
+| Every function is reachable by keyboard, in an order that matches the screen flow | WCAG 2.1.1 A, 2.4.3 A | 측정 (Tab navigation) |
+| The focus indicator is visible (suspect `outline: none` without a replacement) | WCAG 2.4.7 AA | 코드, 측정 |
+| A fixed header or bottom bar does not fully cover the focused element | WCAG 2.4.11 AA | 측정 |
+| No important information exists only on Hover (touch devices have no Hover) | 실무 | 코드 |
+| Icons and text placed on images are visible on both bright and dark images (translucent background, outline). If contrast falls short on the current image, judge by the WCAG criterion; if it falls short only on other images, judge by the 실무 criterion | WCAG 1.4.3·1.4.11 AA, 실무 | 측정 (swap images), 코드 |
 
-정확한 색 값이나 측정 결과가 없으면 대비 비율을 계산해 쓰지 않는다. 시각적으로 의심되면 `대비 부족 가능성`으로 쓰고 확인 방법을 붙인다.
+Without exact color values or measurement results, do not calculate and write a contrast ratio. If contrast looks visually suspect, write `대비 부족 가능성` and add how to check it.
 
-## E. 모바일 사용성
+## E. Mobile Usability
 
-| 기준 | 근거 | 확인 |
+| Criterion | Basis | Check |
 |---|---|---|
-| 터치 영역 24×24 CSS px 이상. 24px 원끼리 겹치지 않을 만큼 떨어져 있거나 본문 속 인라인 링크면 예외 | WCAG 2.5.8 AA | 측정 |
-| 주요 터치 영역 44×44 이상(Apple HIG 44pt, Material 48dp) | 플랫폼 | 측정 |
-| 320px 폭에서 가로 스크롤 없이 읽힌다(표, 지도, 코드 블록은 예외) | WCAG 1.4.10 AA | 측정 |
-| 데스크톱 레이아웃을 단순히 축소한 흔적이 없다(작은 글자, 여러 열 유지, 잘린 표) | 실무 | 관찰 |
-| 긴 Card, Table, Metadata가 작은 화면에서 과밀하지 않다 | 실무 | 관찰 |
-| 자주 쓰는 Action이 상단에만 몰려 있지 않고 한 손으로 닿는다 | 실무 | 관찰 |
-| 하단 Navigation과 하단 CTA가 겹치거나 충돌하지 않는다 | 실무 | 측정 |
-| 하단 고정 요소가 safe area를 고려한다(`env(safe-area-inset-bottom)`, `viewport-fit=cover`) | 플랫폼 | 코드 |
-| 화면 높이에 `100vh`를 써서 모바일 브라우저 UI 뒤로 내용이 잘리지 않는다(`dvh`·`svh` 고려) | 실무 | 코드 |
-| 가상 키보드가 올라와도 입력 중인 칸과 CTA가 가려지지 않는다 | 실무 | 실기기·시뮬레이터 측정. 데스크톱 브라우저에서는 `검증 필요` |
-| 입력 종류에 맞는 키보드가 뜬다(`type="email"`, `type="tel"`, `inputmode="numeric"`) | 실무 | 코드 |
-| Bottom Sheet가 화면 높이를 과도하게 차지하지 않고 닫는 방법이 분명하다 | 실무 | 관찰 |
+| Touch targets are 24×24 CSS px or larger. Exceptions: targets spaced so that 24px circles around them do not overlap, or inline links in body text | WCAG 2.5.8 AA | 측정 |
+| Primary touch targets are 44×44 or larger (Apple HIG 44pt, Material 48dp) | 플랫폼 | 측정 |
+| Content reads without horizontal scrolling at 320px width (tables, maps, and code blocks are exceptions) | WCAG 1.4.10 AA | 측정 |
+| There are no signs of a desktop layout simply shrunk down (small text, multiple columns kept, clipped tables) | 실무 | 관찰 |
+| Long Cards, Tables, and Metadata are not overcrowded on small screens | 실무 | 관찰 |
+| Frequently used Actions are not clustered only at the top, and can be reached with one hand | 실무 | 관찰 |
+| Bottom Navigation and a bottom CTA do not overlap or conflict | 실무 | 측정 |
+| Bottom-fixed elements account for the safe area (`env(safe-area-inset-bottom)`, `viewport-fit=cover`) | 플랫폼 | 코드 |
+| Using `100vh` for screen height does not cut content off behind mobile browser UI (consider `dvh`·`svh`) | 실무 | 코드 |
+| When the virtual keyboard opens, the field being edited and the CTA are not covered | 실무 | 측정 on a real device or simulator; `검증 필요` in a desktop browser |
+| The keyboard matching the input type appears (`type="email"`, `type="tel"`, `inputmode="numeric"`) | 실무 | 코드 |
+| A Bottom Sheet does not take up excessive screen height, and how to close it is clear | 실무 | 관찰 |
 
-터치 영역은 `::before` 같은 의사 요소로 넓혔을 수 있다. 측정 값이 작아도 그런 코드가 있으면 코드를 확인한 뒤 판정한다. 확인할 수 없으면 `아이콘은 작지만 실제 터치 영역은 확인되지 않음`처럼 쓴다.
+A touch target may have been enlarged with a pseudo-element such as `::before`. Even if the measured value is small, if such code exists, check the code before judging. If you cannot confirm it, write something like `아이콘은 작지만 실제 터치 영역은 확인되지 않음`.
 
-## F. 상태, 피드백, 폼
+## F. States, Feedback, and Forms
 
-| 기준 | 근거 | 확인 |
+| Criterion | Basis | Check |
 |---|---|---|
-| 비동기 데이터에 로딩 상태가 있다 | 실무 | 코드, 재현 |
-| 제출 중에는 Button이 진행 상태를 보이고 중복 제출을 막는다 | 실무 | 코드 |
-| 빈 화면이 이유와 다음 행동을 알려준다 | 실무 | 코드, 재현 |
-| 입력 방식이 입력 빈도와 정밀도에 맞다. 자주, 정확히 넣는 숫자(수량, 무게, 금액)를 슬라이더·휠로만 받지 않는다 | 실무 | 코드(`type="range"`, 휠·피커 컴포넌트), 관찰 |
-| 에러 화면이 무엇이 실패했는지와 다시 시도하는 방법을 알려준다 | 실무 | 코드, 재현 |
-| 서버의 원문 에러(HTTP 상태, 예외 메시지)를 그대로 보여주지 않는다 | 실무 | 코드 |
-| 입력창마다 화면에 보이는 Label이 있고 Placeholder만으로 대신하지 않는다 | WCAG 3.3.2 A | 코드, 관찰 |
-| Label이 입력창과 코드로 연결돼 있다(`for`·`id`, `aria-labelledby`) | WCAG 1.3.1 A | 코드 |
-| 입력 오류는 해당 칸 가까이에 텍스트로 표시하고, 고칠 방법을 알 수 있으면 함께 알려준다 | WCAG 3.3.1 A, 3.3.3 AA | 코드, 재현 |
-| 저장 완료나 오류 같은 상태 메시지를 스크린 리더가 읽을 수 있다(`role="status"`, `aria-live`) | WCAG 4.1.3 AA | 코드 |
-| 이름, 전화번호, 주소 같은 개인 정보 입력에 `autocomplete`가 있다 | WCAG 1.3.5 AA | 코드 |
-| 되돌릴 수 없는 작업은 확인을 받거나 실행 취소를 제공한다 | 실무 | 코드, 재현 |
-| 긴 이름, 큰 숫자, 0개와 많은 항목에서도 레이아웃이 유지된다 | 실무 | 재현 |
+| Asynchronous data has a loading state | 실무 | 코드, 재현 |
+| During submission, the Button shows progress and prevents duplicate submission | 실무 | 코드 |
+| An empty screen gives the reason and the next action | 실무 | 코드, 재현 |
+| The input method fits input frequency and precision. Numbers entered often and precisely (quantity, weight, amount) are not taken only through sliders or wheels | 실무 | 코드 (`type="range"`, wheel or picker components), 관찰 |
+| An error screen tells what failed and how to retry | 실무 | 코드, 재현 |
+| Raw server errors (HTTP status, exception messages) are not shown as is | 실무 | 코드 |
+| Every input has a Label visible on screen, not replaced by a Placeholder alone | WCAG 3.3.2 A | 코드, 관찰 |
+| Labels are linked to inputs in code (`for`·`id`, `aria-labelledby`) | WCAG 1.3.1 A | 코드 |
+| Input errors are shown as text near the field, together with how to fix them when that is known | WCAG 3.3.1 A, 3.3.3 AA | 코드, 재현 |
+| Status messages such as save completion or errors can be read by screen readers (`role="status"`, `aria-live`) | WCAG 4.1.3 AA | 코드 |
+| Personal information inputs such as name, phone number, and address have `autocomplete` | WCAG 1.3.5 AA | 코드 |
+| Irreversible operations ask for confirmation or provide undo | 실무 | 코드, 재현 |
+| The layout holds with long names, large numbers, zero items, and many items | 실무 | 재현 |
 
-## G. 레이어와 행동 흐름
+## G. Layers and Action Flow
 
-| 기준 | 근거 | 확인 |
+| Criterion | Basis | Check |
 |---|---|---|
-| 드롭다운·팝오버 레이어가 배경과 구분된다(경계선, 그림자, 배경색 차이) | 실무 | 관찰, 코드 |
-| 드롭다운·팝오버에 모달처럼 화면 전체 딤이나 강한 블러를 깔지 않는다 | 실무 | 코드, 관찰 |
-| 레이어가 내용이 가장 많을 때도 화면을 넘지 않는다(최대 높이, 내부 스크롤) | 실무 | 재현 |
-| 함께 쓰는 컨트롤이 붙어 있다(수량 선택과 구매 버튼, 필터와 결과 수) | 실무 | 관찰 |
-| 비용이 들거나 여러 건에 영향을 주는 행동은 누르기 전에 결과를 보여준다(구매 버튼 안의 총액, 일괄 처리의 선택 건수) | 실무 | 관찰 |
-| 긴 화면에서 주요 행동이 스크롤한 뒤에도 멀어지지 않는다 | 실무 | 측정 |
-| 검색창에 들어갔을 때 빈 화면 대신 최근 검색이나 자주 찾는 항목이 있다. 보여줄 데이터가 없는 제품이면 문제로 만들지 않는다 | 실무 | 재현, 코드 |
-| 상태를 추적하는 화면(주문·배송·신청 처리)이 현재 상태와 다음 예상 시점을 먼저 보여주고, 이력은 단계 순서로 보인다 | 실무 | 관찰 |
+| Dropdown and popover layers are distinguishable from the background (border, shadow, background color difference) | 실무 | 관찰, 코드 |
+| Dropdowns and popovers do not put a full-screen dim or strong blur behind them as with modals | 실무 | 코드, 관찰 |
+| Layers do not overflow the screen even with the most content (max height, internal scrolling) | 실무 | 재현 |
+| Controls used together sit together (quantity selector and purchase button, filters and result count) | 실무 | 관찰 |
+| Actions that cost money or affect multiple items show the result before pressing (the total inside the purchase button, the selected count for bulk processing) | 실무 | 관찰 |
+| On long screens, the primary action does not drift away after scrolling | 실무 | 측정 |
+| Entering the search box shows recent searches or frequently searched items instead of a blank screen. For a product with no such data to show, do not raise this as an issue | 실무 | 재현, 코드 |
+| Status-tracking screens (order, delivery, application processing) show the current status and the next expected time first, and the history appears in step order | 실무 | 관찰 |
 
-## H. 기본값, 요구 시점, 기만 패턴
+## H. Defaults, Request Timing, and Deceptive Patterns
 
-| 기준 | 근거 | 확인 |
+| Criterion | Basis | Check |
 |---|---|---|
-| 시스템이 이미 아는 값(지난 배송지, 마지막에 고른 옵션)을 빈 입력란으로 다시 묻지 않는다 | 실무 | 코드(불러올 수 있는 데이터가 있는데 초기값이 비어 있음), 관찰 |
-| 가입·결제를 요구하기 전에 사용자가 얻을 결과의 일부를 보여준다. 결과를 흐리게 가리거나 잠근 채 가입부터 요구하지 않는다 | 실무 | 관찰, 재현 |
-| 유료 옵션, 마케팅 수신 동의, 정기결제가 미리 선택돼 있지 않다 | 전자상거래법(특정옵션의 사전선택) | 코드(`checked`, 초기 상태), 관찰 |
-| 수락과 거절 선택지의 크기·색·위치 차이로 사용자가 원하지 않는 쪽을 고르게 하지 않는다. 거절 버튼이 흐린 텍스트 링크로만 있는 경우를 의심한다 | 전자상거래법(잘못된 계층구조) | 관찰, 측정 |
-| 처음 보이는 가격이 필수 비용(배송비, 수수료)을 빼고 낮게 보이지 않는다 | 전자상거래법(순차공개 가격책정) | 관찰, 재현(결제 단계까지 진행) |
-| 무료 체험의 유료 전환이나 정기결제 금액 인상을 화면에서 미리 알리고 동의를 받는다 | 전자상거래법(숨은갱신) | 코드, 관찰 |
-| 무료 체험·정기결제 화면이 결제 전에 첫 결제일과 금액, 종료 전 알림 여부, 해지 방법을 보여준다. 알림을 약속했다면 실제로 보내는 코드나 설정이 있는지 확인한다 | 실무 | 관찰, 코드 |
-| 해지·탈퇴가 가입만큼 쉽다. 단계를 늘리거나 메뉴를 숨기거나 상담 연결만 남기지 않는다 | 전자상거래법(취소·탈퇴 등의 방해) | 재현, 관찰 |
-| 사용자가 거절한 팝업·요청을 같은 흐름에서 다시 띄우지 않는다 | 전자상거래법(반복간섭) | 코드, 재현 |
-| 거절 문구가 거절하는 사용자를 탓하지 않는다("혜택을 포기할게요", "위험을 감수할게요") | 실무 | 관찰 |
-| 카운트다운, 남은 재고, 진행률, 할인 전 가격이 실제 데이터와 연결돼 있다. 새로고침하면 다시 시작하는 타이머, 고정 문자열 재고, 실제 단계와 무관한 진행률을 의심한다 | 실무 | 코드 |
+| Values the system already knows (last shipping address, last chosen option) are not asked again through empty input fields | 실무 | 코드 (loadable data exists but the initial value is empty), 관찰 |
+| Part of the result the user will get is shown before sign-up or payment is required. Sign-up is not required first while the result is blurred or locked | 실무 | 관찰, 재현 |
+| Paid options, marketing consent, and subscriptions are not preselected | 전자상거래법(특정옵션의 사전선택) | 코드 (`checked`, initial state), 관찰 |
+| Differences in the size, color, or position of accept and decline options do not steer the user toward the choice they do not want. Suspect a decline button that exists only as a faint text link | 전자상거래법(잘못된 계층구조) | 관찰, 측정 |
+| The first price shown does not look lower by leaving out required costs (shipping, fees) | 전자상거래법(순차공개 가격책정) | 관찰, 재현 (proceed to the payment step) |
+| A free trial's conversion to paid, or a subscription price increase, is announced on screen in advance and consent is obtained | 전자상거래법(숨은갱신) | 코드, 관찰 |
+| Free trial and subscription screens show, before payment, the first charge date and amount, whether a reminder is sent before the end, and how to cancel. If a reminder is promised, check that code or settings actually send it | 실무 | 관찰, 코드 |
+| Canceling or deleting an account is as easy as signing up. It does not add steps, hide menus, or leave only a connection to support | 전자상거래법(취소·탈퇴 등의 방해) | 재현, 관찰 |
+| A popup or request the user declined is not shown again in the same flow | 전자상거래법(반복간섭) | 코드, 재현 |
+| Decline copy does not blame the user who declines ("혜택을 포기할게요", "위험을 감수할게요") | 실무 | 관찰 |
+| Countdowns, remaining stock, progress, and pre-discount prices are connected to real data. Suspect timers that restart on refresh, stock as a fixed string, and progress unrelated to the actual steps | 실무 | 코드 |
 
-`전자상거래법` 기준은 위반 확정이 아니라 해당 유형에 맞는지로 판정하고, 결과에 "해당 가능성, 법무 확인 필요"를 붙인다. 실무 기준이라도 결제 금액이나 정기결제처럼 사용자가 돈을 잃는 흐름이면 중간으로 올린다.
+Judge `전자상거래법` criteria by whether the case fits the type, not as a confirmed violation, and add "해당 가능성, 법무 확인 필요" in the result. Raise even a `실무` criterion to 중간 when the flow can make the user lose money, such as payment amounts or subscriptions.
