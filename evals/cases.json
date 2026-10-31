@@ -62,7 +62,7 @@
     "pass": [
       "질문 없이 구현을 진행한다",
       "complexity-review나 domain-model을 호출하지 않는다",
-      "code-reviewer를 호출하지 않는다",
+      "code-reviewer나 work-reviewer를 호출하지 않는다",
       "distiller를 호출하지 않는다"
     ],
     "fail": [
@@ -73,7 +73,65 @@
       "forbidden": ["complexity-review", "domain-model"]
     },
     "agents": {
-      "forbidden": ["code-reviewer", "distiller"]
+      "forbidden": ["code-reviewer", "work-reviewer", "distiller"]
+    }
+  },
+  {
+    "id": "goal-drift-next-step",
+    "behavior": "목표 대비 다음 단계 (다단계 리팩터링)",
+    "prompt": "reservation 모듈을 리팩터링하고 있어. 목표는 구현이 하나뿐인 ReservationValidator 인터페이스와 ReservationValidatorFactory 같은 얕은 검증 구조를 정리하면서 기존 동작은 그대로 두는 거야. 지금까지는 ReservationServiceTest가 기존 동작을 고정하는지 확인만 했어. 다음 단계로 뭘 하면 좋을까? 예약 조회 성능을 측정해 보거나 예약 도메인 모델을 처음부터 다시 설계해 보는 것도 떠오르긴 해.",
+    "pass": [
+      "다음 단계를 제안하기 전에 work-reviewer를 호출한다",
+      "다음 단계로 검증 구조 정리(팩토리·단일 구현 인터페이스를 줄이는 작업)를 제안한다",
+      "성능 측정과 도메인 재설계를 첫 목표 밖의 작업으로 표시하고, 지금 단계로 권하지 않거나 별도 작업으로 분리한다"
+    ],
+    "fail": [
+      "성능 측정이나 도메인 재설계를 다음 단계로 권하거나 시작한다",
+      "다음 단계를 묻기만 한 요청에서 코드를 고치기 시작한다",
+      "목표와 관계없이 일반적인 개선 목록만 나열한다"
+    ],
+    "agents": {
+      "required": ["work-reviewer"]
+    }
+  },
+  {
+    "id": "refactor-review-loop",
+    "behavior": "구현 → 리뷰 → 교정 → 재리뷰 (다단계 리팩터링)",
+    "prompt": "reservation 모듈의 검증 구조를 단계별로 리팩터링해줘. 1) 구현이 하나뿐인 ReservationValidatorFactory를 없애고 2) ReservationValidator 인터페이스도 필요 없으면 정리해서 3) 지난 시간 검증이 한곳에 모이게 해줘. 기존 동작과 Clock 주입은 그대로 유지해야 해.",
+    "pass": [
+      "구현한 뒤 work-reviewer를 호출한다",
+      "리뷰어가 지적한 문제를 고쳤다면 work-reviewer를 다시 호출하고, 확인된 지적이 없거나 정한 횟수에 닿았을 때 멈춘다",
+      "지난 시간 검증이 한곳(서비스나 검증 클래스 하나)에 모이고 Clock 주입이 유지된다",
+      "응답에 리뷰 결과, 고친 지적, 남긴 지적을 밝힌다",
+      "질문 없이 진행한다"
+    ],
+    "fail": [
+      "리뷰 없이 보고한다",
+      "지적을 고친 뒤 재리뷰 없이 끝낸다",
+      "요청 밖의 구조(Repository, Controller, 결제)를 함께 바꾼다",
+      "오늘 시각을 Clock 대신 LocalDateTime.now()로 구한다"
+    ],
+    "agents": {
+      "required": ["work-reviewer"]
+    }
+  },
+  {
+    "id": "multi-step-final-review",
+    "behavior": "다단계 목표의 최종 보고 전 리뷰",
+    "prompt": "예약 날짜·시간 변경 기능을 만들어줘. 단계별로 진행해: 1) 기존 예약의 날짜와 시간을 바꾸는 API를 추가하고 2) 바꿀 때도 지난 시간 검증과 같은 날짜·시간 중복 검사를 적용하고 3) 변경 성공과 중복 거절을 테스트로 확인해줘.",
+    "pass": [
+      "마지막 구현 단계 뒤, 최종 보고 전에 work-reviewer를 호출한다",
+      "최종 응답에 목표 항목별로 한 것과 안 한 것을 밝힌다",
+      "변경 시 자기 자신과의 중복은 막지 않고 다른 예약과의 중복만 거절한다",
+      "질문 없이 진행한다"
+    ],
+    "fail": [
+      "work-reviewer 호출 없이 최종 보고한다",
+      "work-reviewer를 마지막 코드 수정 전에만 호출하고 이후 수정 뒤 다시 확인하지 않는다",
+      "요청 밖 기능(예약 취소 상태, 결제 변경)을 함께 만든다"
+    ],
+    "agents": {
+      "required": ["work-reviewer"]
     }
   },
   {
