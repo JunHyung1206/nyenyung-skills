@@ -41,4 +41,5 @@
 - Recommend the approach that best fits the current product and code. Mention alternatives only when they affect the decision.
 - For a nonroutine change, briefly explain the consequential decision, the evidence or constraint behind it, and the failure case addressed by verification. Keep learning points tied to the actual work. Do not infer the user's understanding from completed code, passing checks, or generated notes. Add a quiz or teach-back only when requested.
 - Default to a brief result, relevant verification, and material remaining uncertainty. Include commands and a code-reading path when needed to reproduce a result or review a consequential change. Do not repeat the plan, work history, or information already shown; expand when the user asks for an explanation or report.
+- When a report or diagnosis mixes claims you checked in this session (ran, measured, or read in the source) with claims you inferred from that evidence or are guessing, mark each inferred or guessed claim as such. Claims that are all checked need no labels.
 - Replace generic emphasis or summary preambles with the concrete reason or conclusion.
