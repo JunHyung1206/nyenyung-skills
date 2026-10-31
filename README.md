@@ -106,6 +106,7 @@ python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 - 상세 기준은 `codex/review-standards.md`에만 둔다. 두 리뷰어가 이 파일을 읽고, 구현 중에는 읽지 않는다. 코딩 기준은 전역 Codex 설정으로 옮기지 않아 일반 구현 대화에 주입되지 않게 한다.
 - `work-reviewer`는 transcript 경로, 저장소 경로, 작업 시작 기준 ref, 메인이 하려는 다음 단계를 받는다. 메인의 요약이 아니라 transcript의 사용자 메시지를 목표로 삼고, 인용한 원문 목표를 결과에 돌려준다.
 - `code-reviewer`는 사용자 원문 목표를 요약 없이 `--request`에 넣고, 이번 단계의 동작·범위·완료 기준을 함께 넣는다. 원문 목표가 빠지면 실행하지 않는다.
+- Codex도 테스트 검출력을 독립적으로 검토하고 추가 결함 주입 대상을 제안한다. 메인은 두 리뷰의 대상을 합쳐 실행하고 원복한다. 대상 선정·재검증 조건과 결과 구분은 `AGENTS.md`를 따른다. 결과 없이 중단된 리뷰는 다음 단계 전에 다시 실행한다.
 
 ```bash
 python3 ~/source/agent-harness/codex/review.py --cwd /path/to/repo --request $'사용자 원문 목표:\n...\n\n이번 단계의 동작·범위·완료 기준:\n...' --uncommitted
@@ -113,7 +114,7 @@ python3 ~/source/agent-harness/codex/review.py --cwd /path/to/repo --request $'�
 
 브랜치 변경은 `--uncommitted` 대신 `--base main`으로 검토한다. Codex는 `read-only` sandbox에서 검토하고, 수정·테스트는 메인 Claude가 수행한다. Codex CLI 설치와 로그인이 필요하다. 성공 종료는 리뷰 실행 완료이며 무지적이나 테스트 통과를 의미하지 않는다. 실행 오류·한도 초과는 미검증으로 처리한다.
 
-리뷰 호출은 `--ignore-user-config`로 개인 Codex 설정을 읽지 않아 개인 MCP 설정을 가져오지 않는다. 인증은 기존 로그인을 사용하고, 모델은 Codex 기본값을 쓴다. 개인 설정을 읽지 않으면 추론 수준이 `none`으로 떨어지므로 `review.py`가 `model_reasoning_effort=high`로 고정한다.
+리뷰 호출은 `--ignore-user-config`로 개인 Codex 설정을 읽지 않아 개인 MCP 설정을 가져오지 않는다. 인증은 기존 로그인을 사용하고, 모델은 Codex 기본값, 추론 수준은 `review.py`가 `model_reasoning_effort=high`로 고정한다.
 
 ## Claude·Codex 공통 기억 저장 검증
 
