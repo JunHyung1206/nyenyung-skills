@@ -29,7 +29,7 @@
 
 ## Code Review
 
-- Detailed coding standards belong to the independent reviewer. For code review, read `codex/review-standards.md` in the agent-harness source repository; implementation does not load that file. In Claude, `work-reviewer` reviews direction against the user's original goal and the structure of the affected modules directly, and `code-reviewer` delegates the diff review (correctness, test strength, risk paths) to the Codex CLI. Preserve product requirements, domain invariants, scope, and verification instructions during implementation.
+- Detailed coding standards belong to the independent reviewer. For code review, read `codex/review-standards.md` in the agent-harness source repository; implementation does not load that file. In Claude, `work-reviewer` reviews direction against the user's original goal and the structure of the affected modules directly, and `code-reviewer` reviews the diff (correctness, test strength, risk paths) directly in a separate context. Preserve product requirements, domain invariants, scope, and verification instructions during implementation.
 
 ## Communication Style
 
