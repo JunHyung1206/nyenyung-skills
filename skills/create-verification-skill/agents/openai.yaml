@@ -1,0 +1,6 @@
+interface:
+  display_name: "검증 스킬 만들기"
+  short_description: "앱을 실제로 띄우고 조작해 증거를 남기는 프로젝트 전용 검증 스킬을 만듭니다"
+  default_prompt: "Use $create-verification-skill to create a verification skill for this project."
+policy:
+  allow_implicit_invocation: false
