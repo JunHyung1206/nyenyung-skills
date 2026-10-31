@@ -1,6 +1,6 @@
 ---
 name: workflow-improvement
-description: Recommend reusable instructions, scripts, or skills when repeated setup or verification friction, or recurring missed project rules, is observed. Exclude one-off errors, routine completion, and learning-note suggestions.
+description: Recommend or add reusable instructions, scripts, checks, or skills when repeated setup or verification friction, or recurring missed project rules, is observed, including when the user asks to stop a mistake they have pointed out before from happening again (같은 지적 반복, 다시는 안 그러게). Exclude one-off errors and fixes, routine completion, and learning-note suggestions.
 ---
 
 # Workflow Improvement
@@ -17,13 +17,17 @@ Inspect the relevant existing documentation, commands, scripts, and skills befor
 
 ## Choose the smallest useful change
 
+For a recurring correction or missed rule, stop it at the strongest layer that can, in this order: structure that makes the mistake impossible to write (module boundaries, types); a mechanical check that fails on it (lint, hook, test); a rule in a project instruction file; a skill; a style note. Restating the rule in more words is not a fix. Use text only when the rule needs judgment that no check can encode; then place it where it is read and add an example of the failure. When structure or a check covers the rule, do not also restate the rule as an instruction; a pointer to where it is enforced is fine.
+
+A proposed check names the actual past mistake it must catch. When you add the check, show that it fails on that mistake (the reverted change, the code from the transcript, or a minimal reproduction of it) and passes on the corrected code. If you could not run it, say so instead of reporting the mistake as prevented.
+
 - Fix a defect or environment problem directly when that is the actual cause. Do not encode an avoidable bug, permission bypass, or skipped verification as a workflow.
 - Update an existing project document for stable facts such as setup commands, constraints, or where a rule is enforced.
 - Use a script for a repeatable mechanical operation that benefits from reliable execution.
 - Use a skill for a recurring workflow that needs task-dependent judgment, non-obvious guidance, or coordinated tools and references. Generic advice the model already follows is insufficient.
 - Keep project-specific knowledge with that project. Suggest personal or global guidance only when its cross-project scope is supported. Extend existing guidance before duplicating it.
 
-If several forms could work, recommend the one that addresses the demonstrated failure with the least upkeep. Do not offer a catalog of speculative improvements.
+If several forms could work, recommend the one that stops the demonstrated failure at the strongest applicable layer with the least upkeep. Do not offer a catalog of speculative improvements.
 
 ## Propose before adding scope
 
