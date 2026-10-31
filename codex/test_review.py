@@ -34,6 +34,8 @@ class ReviewTests(unittest.TestCase):
         for feature in ("apps", "plugins", "hooks"):
             self.assertIn(feature, captured["command"])
         self.assertEqual(captured["command"][captured["command"].index("--sandbox") + 1], "read-only")
+        # --ignore-user-config가 사용자 effort 설정도 버리므로 리뷰 effort를 직접 고정한다
+        self.assertEqual(captured["command"][captured["command"].index("-c") + 1], "model_reasoning_effort=high")
         self.assertIn("untracked", captured["prompt"])
         self.assertIn("기존 동작을 유지한다", captured["prompt"])
         self.assertIn(review.STANDARDS.read_text(), captured["prompt"])

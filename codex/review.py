@@ -47,7 +47,8 @@ def main():
 def run_review(cwd, prompt):
     try:
         result = subprocess.run(["codex", "exec", "--ignore-user-config", "--disable", "apps", "--disable", "plugins",
-                                 "--disable", "hooks", "--sandbox", "read-only", "--ephemeral",
+                                 "--disable", "hooks", "-c", "model_reasoning_effort=high",
+                                 "--sandbox", "read-only", "--ephemeral",
                                  "--skip-git-repo-check", "-C", str(cwd), "-"], input=prompt, text=True)
     except FileNotFoundError:
         print("codex CLI가 없다. 설치·로그인 후 다시 실행한다.", file=sys.stderr)
