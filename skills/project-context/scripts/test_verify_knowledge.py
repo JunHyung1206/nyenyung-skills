@@ -41,6 +41,25 @@ class VerifyKnowledgeTests(unittest.TestCase):
             self.assertEqual(body["state"]["saved_entry"], saved)
             self.assertNotIn("비공개", json.dumps(body, ensure_ascii=False))
 
+    def test_agreed_proposal_is_sent_as_context_only_when_given(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            memory = Path(tmp)
+            (memory / "knowledge").mkdir()
+            (memory / "knowledge/decisions.md").write_text("- 중복은 필요한 경우에만 제거한다.\n")
+            item = {"user_quote": "응 그렇게 하자", "record": "decisions.md", "line": 1}
+            with patch.object(verify, "resolve_project", return_value={"memory_dir": tmp}):
+                plain = verify.request_body(tmp, item)
+                agreed = verify.request_body(tmp, {**item, "context": "중복은 필요할 때만 제거할까요?"})
+                for bad in ("", "  ", 3):
+                    with self.subTest(context=bad), self.assertRaises(ValueError):
+                        verify.request_body(tmp, {**item, "context": bad})
+            self.assertNotIn("agreed_context", plain["state"])
+            self.assertEqual(plain["questions"], verify.QUESTIONS)
+            self.assertEqual(agreed["state"].get("agreed_context"), "중복은 필요할 때만 제거할까요?")
+            for name, question in agreed["questions"].items():
+                self.assertIn("`agreed_context`", question["instructions"])
+                self.assertEqual(question["criteria"], verify.QUESTIONS[name]["criteria"])
+
     def test_external_symlink_and_non_entry_line_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -33,6 +33,8 @@ QUESTIONS = {
         },
     },
 }
+CONTEXT_NOTE = ("`agreed_context`는 사용자가 user_quote로 답한 직전 제안이다. "
+                "user_quote가 받아들인 제안 내용은 사용자 결정의 일부로 본다. ")
 
 
 def request_body(cwd, item):
@@ -48,8 +50,14 @@ def request_body(cwd, item):
     lines = path.read_text(encoding="utf-8").splitlines()
     if line > len(lines) or not lines[line - 1].startswith("- "):
         raise ValueError("line이 실제 기록 항목을 가리키지 않는다")
-    return {"model": MODEL, "state": {"user_quote": item["user_quote"], "saved_entry": lines[line - 1]},
-            "questions": QUESTIONS}
+    state = {"user_quote": item["user_quote"], "saved_entry": lines[line - 1]}
+    if "context" not in item:
+        return {"model": MODEL, "state": state, "questions": QUESTIONS}
+    if not isinstance(item["context"], str) or not item["context"].strip():
+        raise ValueError("context는 사용자가 답한 제안 원문이어야 한다")
+    questions = {name: {**question, "instructions": CONTEXT_NOTE + question["instructions"]}
+                 for name, question in QUESTIONS.items()}
+    return {"model": MODEL, "state": {"agreed_context": item["context"], **state}, "questions": questions}
 
 
 def classify(response):
@@ -77,7 +85,7 @@ def ask(body, key):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cwd", required=True)
-    parser.add_argument("--input", type=Path, help="user_quote, record, line을 담은 JSON. 생략하면 stdin")
+    parser.add_argument("--input", type=Path, help="user_quote, record, line과 선택 context를 담은 JSON. 생략하면 stdin")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     try:

@@ -120,7 +120,7 @@ python3 ~/source/agent-harness/codex/review.py --cwd /path/to/repo --request $'�
 
 두 도구 모두 knowledge 항목을 추가·변경한 뒤 `skills/project-context/scripts/verify_knowledge.py`로 사용자 원문과 실제 저장된 항목의 의미를 확인한다. Claude는 `distiller`, Codex는 정리 단계의 `distiller` 또는 `project-context` 직접 수행 경로에서 같은 검증기를 사용한다.
 
-입력 JSON은 `{"user_quote": "중복은 필요할 때만 제거하자", "record": "decisions.md", "line": 3}` 형태다. `--cwd <checkout> --input <JSON 파일>`을 전달한다. 프로젝트의 외부 기록에서 지정한 한 줄만 읽어 사용자 원문과 함께 TypeSafe Jev로 전송하며 `TYPESAFE_API_KEY`가 필요하다. `--dry-run`은 전송 없이 요청을 확인한다. 전체 대화나 기록 파일은 보내지 않는다.
+입력 JSON은 `{"user_quote": "중복은 필요할 때만 제거하자", "record": "decisions.md", "line": 3}` 형태다. 사용자가 제안에 답해 결정한 항목은 그 제안 원문을 선택 필드 `context`로 함께 넣는다. `--cwd <checkout> --input <JSON 파일>`을 전달한다. 프로젝트의 외부 기록에서 지정한 한 줄만 읽어 사용자 원문, 주어진 `context`와 함께 TypeSafe Jev로 전송하며 `TYPESAFE_API_KEY`가 필요하다. `--dry-run`은 전송 없이 요청을 확인한다. 전체 대화나 기록 파일은 보내지 않는다.
 
 의미 보존은 종료 코드 `0`, 의미 변경·불확실은 `1`, 키 부재·API 오류·잘못된 입력은 `2`다. 파일은 자동 수정하지 않는다. 변경·불확실은 원문을 다시 확인하고 오류는 미검증으로 보고한다. 사용자 발언의 진위나 기록의 승인 여부를 Jev가 대신 결정하지 않는다.
 
