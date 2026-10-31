@@ -10,6 +10,9 @@
   "hooks": {
     "SessionStart": [
       { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/load_knowledge.py\" || exit 0", "timeout": 10 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/suggest_compact.py\" || exit 0", "timeout": 5 }] }
     ]
   }
 }
