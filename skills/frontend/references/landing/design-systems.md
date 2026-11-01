@@ -2,6 +2,13 @@
 
 Read only the entry relevant to a named design system or an in-scope platform choice. These source links and command examples are a starting point; verify current official guidance and the project version before installing or changing configuration.
 
+## Contents
+
+- BRIEF → DESIGN SYSTEM MAP: when to use a real design system, and when the brief is only an aesthetic
+- Appendix A - Install Commands per Design System: Material Web, Fluent UI, Carbon, Radix, shadcn/ui, Primer, GOV.UK, USWDS, Atlassian, Bootstrap, Shopify Polaris
+- Appendix B - Canonical Sources: official documentation links per system, Tailwind, and native CSS / W3C standards
+- Appendix C - Apple Liquid Glass: what is official, what is not, and a safer web approximation skeleton
+
 ## BRIEF → DESIGN SYSTEM MAP
 
 After reading the brief, pick the right foundation within the existing stack. Do not invent CSS for things that have an official package. Do not pretend an aesthetic trend is an official system.

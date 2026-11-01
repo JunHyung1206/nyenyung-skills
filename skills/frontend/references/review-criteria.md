@@ -2,6 +2,18 @@
 
 Criteria to consult while judging. Do not create issues just to fill every item. Each criterion carries its basis type and how to check it.
 
+## Contents
+
+- Basis Types: notation and default severity
+- A. Visual Hierarchy
+- B. Layout and Spacing
+- C. Text and Readability
+- D. Color and Accessibility
+- E. Mobile Usability
+- F. States, Feedback, and Forms
+- G. Layers and Action Flow
+- H. Defaults, Request Timing, and Deceptive Patterns
+
 ## Basis Types
 
 | Notation | Meaning | Default severity |

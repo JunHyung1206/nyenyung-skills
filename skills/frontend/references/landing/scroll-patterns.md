@@ -1,3 +1,14 @@
+# Scroll Patterns
+
+Canonical skeletons for requested scroll interactions. Read only the heading for the requested pattern.
+
+## Contents
+
+- 5.A Sticky-Stack: cards pinned at `top top` that stack over one another
+- 5.B Horizontal-Pan: a pinned section that scrolls content sideways
+- 5.C Scroll-Reveal Stagger: a lighter alternative that reveals items in sequence
+- 5.D Forbidden Animation Patterns: banned scroll listeners, scroll animation driven by React state or `requestAnimationFrame`, plus rules for `layout`/`layoutId` transitions and stagger orchestration
+
 ### 5.A Sticky-Stack - Canonical Skeleton
 
 ```tsx

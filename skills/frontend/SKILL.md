@@ -18,6 +18,21 @@ Start each request with one route below, and move to the next route according to
 
 Start in-product introduction and marketing screens with `landing`, and all other product screens with `screen`.
 
+## Reference Files
+
+Route files tell you when to read these; they are listed here so each one is reachable directly from this file. Read a reference only when its condition applies.
+
+| Route | File | Read when |
+|---|---|---|
+| `screen` | `references/screen-checklist.md` | After implementation, and for starting values when no component library can be used |
+| `landing` | `references/landing/redesign.md` | Before editing an existing landing surface |
+| `landing` | `references/landing/design-direction.md` | Inferring dials, use-case presets, fonts, or palette examples |
+| `landing` | `references/landing/design-systems.md` | A real design system is requested |
+| `landing` | `references/landing/layout-patterns.md` | Choosing new layout alternatives |
+| `landing` | `references/landing/block-library.md` | Only when adding reusable blocks is requested |
+| `landing` | `references/landing/scroll-patterns.md` | A sticky stack, horizontal pan, or staged reveal is requested |
+| `review` | `references/review-criteria.md` | Before starting to judge issues |
+
 ## Transition Rules
 
 | Now | Next | Condition |
