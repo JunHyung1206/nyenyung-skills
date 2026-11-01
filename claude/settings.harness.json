@@ -13,6 +13,9 @@
     ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/suggest_compact.py\" || exit 0", "timeout": 5 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/check_report_evidence.py\" || exit 0", "timeout": 30 }] }
     ]
   }
 }
