@@ -5,8 +5,10 @@ The [layout vocabulary](layout-patterns.md) names patterns. The Block Library im
 **Status:** schema defined here. Blocks will be added iteratively. Do not freelance new blocks without following this schema.
 
 ## File Location
+Blocks live in `blocks/` next to this file. None exist yet.
+
 ```
-skills/taste-skill/blocks/
+skills/frontend/references/landing/blocks/
   hero/
     asymmetric-split.md
     editorial-manifesto.md
@@ -54,7 +56,7 @@ stack: ["react", "next", "tailwind", "motion"]
 ## Block-Library Discipline
 * One block per file. No multi-block files.
 * Every block must work standalone (drop it into a page, it renders).
-* Every block must pass the verification requirements in [SKILL.md](../SKILL.md#verify-and-finish).
+* Every block must pass the verification requirements in [landing.md](../landing.md#verify-and-finish).
 * Blocks that depend on a named [design system](design-systems.md) live under `blocks/<category>/<name>--<system>.md` (e.g. `feature/bento-grid--material.md`).
 
 ---
