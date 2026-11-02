@@ -121,4 +121,6 @@ python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 
 경험 글은 `experience-writing`, 학습 노트는 `note`가 작성과 미완성 내용 보충을 맡는다. 사용자의 생각·경험은 근거가 있을 때만 보충한다. 별도 `writing-reviewer`가 `writing-tone` 기준으로 내용·저자의 판단·읽는 흐름·산문·반복·핵심·시각자료를 검수하고, 작성자가 확인된 문제를 수정해 수정본까지 같은 요청에서 완성한다. 리뷰 지적만 보고하고 멈추지 않는다. 검수만 요청한 글은 바꾸지 않는다.
 
+처음 읽는 독자 기준의 동료검토(낯설게 읽기)는 `fresh-read-review`가 맡는다. 코드·원자료를 알고 있어도 그것으로 글의 빈칸을 메우지 않으며, 내용 분석·구조 파악·문서 개요 확인 순서로 읽은 뒤 내용·구성·문장·어휘·가독성·시각자료·출처 기준으로 지적한다. 다시 쓰기는 검토 결과를 입력으로 `experience-writing`이나 `writing-tone`이 이어받는다.
+
 Claude에서는 `writing-reviewer`가 `python3 ~/source/agent-harness/codex/review_writing.py --draft <초안 파일> --context <글 유형·독자·목적·원자료>`를 호출한다. Codex에서는 별도 맥락의 리뷰어가 같은 기준을 적용한다. 상세 검수 기준은 작성 전에 주입하지 않는다. 에이전트 추가 후 `./link.sh`로 설치한다.
