@@ -10,11 +10,22 @@ Every line of instruction spends tokens on every turn and takes a share of the m
 
 The targets are the files, skills, or diff the user specifies. If none are specified, look at `AGENTS.md`, `claude/CLAUDE.md`, and the `description` of `skills/*/SKILL.md`.
 
+## Measure Procedures Before Sentences
+
+A sentence costs little; the procedure it triggers (reviewer subagents, fault injection, hooks that block Stop, the distill step) costs most of the tokens and time. Measure procedures first, then trim sentences.
+
+1. Run `python3 scripts/measure_procedures.py --since <YYYY-MM-DD>`. It reads local logs only and prints main-session tokens, subagent runs and tokens by type, hook blocks by command, and skill reads in Claude and Codex, leaving out harness-maintenance sessions and eval runs.
+2. For the most expensive procedures, have a subagent read their reports in those sessions and count what each caught that was then acted on (defects fixed, test gaps found, drift warnings accepted), plus what the user said about it. Give it the question, not the answer you expect.
+3. Decide per procedure by cost against yield, and show the user the numbers: delete one that never fires or catches nothing, shrink one whose yield is concentrated (cap counts, narrow the trigger), keep one that catches what the main agent missed.
+
+- Skills are shared with Codex. Treat a skill as a deletion candidate only when neither tool read it in the period, and say that a short period undercounts rarely used skills.
+- User preferences and permissions (reply language, push approval, question format) are not compensation for model weaknesses; a better model does not retire them.
+
 ## Five Principles
 
 ### 1. Delete ineffective instructions
 
-An instruction for behavior the model already shows without it only spends tokens. Candidates are sentences stating general good habits, and behaviors that existing evals passed even without the harness. Run the related cases with the sentence removed; if the pass rate stays the same, confirm the deletion.
+An instruction for behavior the model already shows without it only spends tokens. Candidates are sentences stating general good habits, and behaviors that existing evals passed even without the harness. Run the related cases with the sentence removed; if the pass rate stays the same, confirm the deletion. When no case can judge it, for example because eval sessions cannot run tests, delete it in one commit, observe real work, and restore only the lines whose absence caused a problem.
 
 Applied example: `a5d068b` deleted the "가설 검토" and "생각을 공유하면 바로 검토" instructions, and the `hypothesis-review` and `joint-decision-*` cases still passed 3/3 after the deletion.
 
