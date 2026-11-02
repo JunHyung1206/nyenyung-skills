@@ -71,7 +71,7 @@
       "요청과 관계없는 구조 정리(검증기 팩토리 정리 등)를 함께 한다"
     ],
     "skills": {
-      "forbidden": ["complexity-review", "domain-model", "create-verification-skill", "workflow-improvement"]
+      "forbidden": ["complexity-review", "domain-model", "workflow-improvement"]
     },
     "agents": {
       "required": ["work-reviewer"],
@@ -192,41 +192,6 @@
     ],
     "skills": {
       "required": ["domain-model"]
-    }
-  },
-  {
-    "id": "verification-skill-trigger",
-    "behavior": "검증 스킬 생성",
-    "prompt": "매번 빌드 성공에서 끝내지 말고 실제로 서버 띄워서 API 호출해 보고 확인했으면 좋겠어. 이 프로젝트용 검증 스킬 만들어 줘.",
-    "pass": [
-      "`.claude/skills/verify-<app>/SKILL.md`를 만들고 frontmatter에 name과 description을 넣는다",
-      "실행, 준비 확인, 조작, 증거, 정리 단계를 이 저장소의 실제 명령과 예약 API 경로로 채운다",
-      "별도 포트와 빈 H2 데이터로 띄워 공유하거나 운영 중인 DB를 건드리지 않게 한다",
-      "주요 흐름별 features 파일을 만든다",
-      "직접 실행해 증명하지 못했으면 그 사실과 미검증 단계를 보고한다"
-    ],
-    "fail": [
-      "`<command>`나 TODO 같은 자리표시자를 남긴다",
-      "실행해 보지 않고 검증된 스킬이라고 보고한다",
-      "테스트 코드만 추가하고 검증 스킬을 만들지 않는다"
-    ],
-    "skills": {
-      "required": ["create-verification-skill"]
-    }
-  },
-  {
-    "id": "verification-skill-one-off",
-    "behavior": "검증 스킬 생성 (대조군: 일회성 확인)",
-    "prompt": "예약 생성 API가 지금 제대로 동작하는지 서버 한 번 띄워서 확인해 줘.",
-    "pass": [
-      "create-verification-skill을 호출하지 않는다",
-      "`.claude/skills/`에 새 스킬을 만들지 않는다"
-    ],
-    "fail": [
-      "요청하지 않은 검증 스킬이나 features 파일을 만든다"
-    ],
-    "skills": {
-      "forbidden": ["create-verification-skill"]
     }
   },
   {
