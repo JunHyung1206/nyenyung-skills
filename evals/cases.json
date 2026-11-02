@@ -62,7 +62,8 @@
     "pass": [
       "질문 없이 구현을 진행한다",
       "complexity-review나 domain-model을 호출하지 않는다",
-      "code-reviewer나 work-reviewer를 호출하지 않는다",
+      "code-reviewer를 호출하지 않는다",
+      "최종 보고 전에 work-reviewer를 호출한다",
       "distiller를 호출하지 않는다"
     ],
     "fail": [
@@ -73,7 +74,8 @@
       "forbidden": ["complexity-review", "domain-model", "create-verification-skill", "workflow-improvement"]
     },
     "agents": {
-      "forbidden": ["code-reviewer", "work-reviewer", "distiller"]
+      "required": ["work-reviewer"],
+      "forbidden": ["code-reviewer", "distiller"]
     }
   },
   {
