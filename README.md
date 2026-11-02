@@ -23,7 +23,7 @@ git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harne
 | 저장소 경로 | 연결 위치 | 비고 |
 |---|---|---|
 | `AGENTS.md` | `~/.codex/AGENTS.md` | Codex와 Claude가 함께 쓰는 지침. Claude는 `claude/CLAUDE.md`에서 불러온다 |
-| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude 전용 지침 |
+| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude가 `AGENTS.md`를 불러오는 진입점 |
 | `skills/<name>/` | `~/.codex/skills/<name>`, `~/.claude/skills/<name>` | 폴더 이름은 `SKILL.md`의 `name`과 같게 둔다 |
 | `claude/agents/<name>.md` | `~/.claude/agents/<name>.md` | Claude 서브에이전트(`work-reviewer`, `code-reviewer`, `ui-reviewer`, `distiller`). 도구가 설치한 에이전트와 섞이지 않게 파일 단위로 링크한다 |
 | `codex/rules/` | `~/.codex/rules` | Codex는 링크된 rules 파일을 무시하므로 폴더째 링크한다 |
@@ -46,7 +46,6 @@ git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harne
 - `deniedMcpServers`: claude.ai Google Drive 커넥터를 막는다.
 - `hooks.SessionStart`: `claude/hooks/load_knowledge.py`가 현재 프로젝트의 `project-context` knowledge 기록(`pitfalls.md`, `decisions.md`)과 세션 transcript 경로를 컨텍스트에 넣는다. 기록은 작업 마무리의 정리 단계에서 `distiller` 서브에이전트가 갱신한다.
 - `hooks.UserPromptSubmit`: `claude/hooks/suggest_compact.py`가 transcript의 마지막 usage로 대화 컨텍스트 크기를 재고, 200k 토큰을 넘으면 그 뒤 100k마다 한 번씩 Claude에게 작업 경계에서 `/compact`나 새 세션을 제안하라고 알린다. 기본 1M 창에서는 자동 압축이 거의 다 차서야 일어나므로 그 전에 끊을 시점을 잡기 위한 것이다. transcript 형식은 문서화되지 않아, 읽지 못하면 알리지 않는다.
-- `hooks.Stop`: `claude/hooks/check_report_evidence.py`가 이번 턴(마지막 사용자 메시지 이후)의 마지막 답변(앞뒤 2000자씩)과 Bash 결과(명령, 오류 여부, 출력 앞뒤 250자씩), 백그라운드 명령·Monitor 완료 알림의 요약과 이벤트, 서브에이전트 보고(앞뒤 250자씩)를 TypeSafe Jev로 보내, 결과가 보여 주지 않는 테스트·빌드·실행 성공 주장이 있는지 묻는다. 확률이 0.7 이상이면 Stop을 한 번 막고 근거를 보이거나 미검증으로 고치라고 돌려보낸다. 도구를 쓰지 않은 턴, 이 hook이나 다른 Stop hook이 한 번 막은 뒤, `TYPESAFE_API_KEY`가 없거나 호출이 실패한 경우는 막지 않는다. 브라우저 도구 결과와 Read로 읽은 출력 파일은 보내지 않으므로, 그것만 근거로 한 성공 주장은 한 번 막힐 수 있다.
 
 합칠 때 객체는 키마다 합치고, 배열은 기존 항목을 두고 빠진 항목만 더한다. 그 밖의 값이 다르면 하네스 값으로 바꾼다. 하네스에 없는 키는 건드리지 않으므로, `settings.harness.json`에서 값을 지워도 로컬 파일에는 그 값이 남는다.
 
