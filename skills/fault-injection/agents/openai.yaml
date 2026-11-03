@@ -1,0 +1,4 @@
+interface:
+  display_name: "Fault Injection"
+  short_description: "리뷰어가 제안한 결함을 넣어 테스트가 잡는지 실행하고 판정하기"
+  default_prompt: "Use $fault-injection to run the proposed faults, restore the files, and judge each result."

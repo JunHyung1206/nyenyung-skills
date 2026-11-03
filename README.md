@@ -106,7 +106,7 @@ python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 - 상세 기준은 저장소 루트의 `review-standards.md`에만 둔다. Claude 두 리뷰어와 Codex 리뷰(`codex/review.py`)가 이 파일을 읽고, 구현 중에는 읽지 않는다. 코딩 기준은 전역 Codex 설정으로 옮기지 않아 일반 구현 대화에 주입되지 않게 한다.
 - `work-reviewer`는 transcript 경로, 저장소 경로, 작업 시작 기준 ref, 메인이 하려는 다음 단계를 받는다. 메인의 요약이 아니라 transcript의 사용자 메시지를 목표로 삼고, 인용한 원문 목표를 결과에 돌려준다.
 - `code-reviewer`는 사용자 원문 목표(요약 없이 인용)와 이번 단계의 동작·범위·완료 기준, 기준 ref 또는 미커밋 여부를 받는다. 원문 목표가 빠지면 리뷰하지 않는다. 구현자와 별도 맥락에서 읽기 전용으로 diff를 리뷰한다.
-- `code-reviewer`도 테스트 깊이를 독립적으로 검토한다. 테스트 깊이와 결함 주입 제안 기준은 `review-standards.md`의 "깊은 테스트와 가짜 red" 절을, 지적을 고치는 순서와 결함 주입 실행·원복은 `AGENTS.md`를 따른다. 결과 없이 중단된 리뷰는 다음 단계 전에 다시 실행한다.
+- `code-reviewer`도 테스트 깊이를 독립적으로 검토한다. 테스트 깊이와 결함 주입 제안 기준은 `review-standards.md`의 "깊은 테스트와 가짜 red" 절을, 지적을 고치는 순서는 `AGENTS.md`를, 제안된 결함의 실행·원복·판정은 `fault-injection` 스킬을 따른다. 결과 없이 중단된 리뷰는 다음 단계 전에 다시 실행한다.
 
 ## Claude·Codex 공통 기억 저장 검증
 
