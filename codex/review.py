@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-STANDARDS = Path(__file__).with_name("review-standards.md")
+STANDARDS = Path(__file__).resolve().parents[1] / "review-standards.md"
 
 
 def main():
