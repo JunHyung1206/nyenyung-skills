@@ -108,14 +108,6 @@ python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 - `code-reviewer`는 사용자 원문 목표(요약 없이 인용)와 이번 단계의 동작·범위·완료 기준, 기준 ref 또는 미커밋 여부를 받는다. 원문 목표가 빠지면 리뷰하지 않는다. 구현자와 별도 맥락에서 읽기 전용으로 diff를 리뷰한다.
 - `code-reviewer`도 테스트 깊이를 독립적으로 검토한다. 테스트 깊이와 결함 주입 제안 기준은 `review-standards.md`의 "깊은 테스트와 가짜 red" 절을, 지적을 고치는 순서는 `AGENTS.md`를, 제안된 결함의 실행·원복·판정은 `fault-injection` 스킬을 따른다. 결과 없이 중단된 리뷰는 다음 단계 전에 다시 실행한다.
 
-## Claude·Codex 공통 기억 저장 검증
-
-두 도구 모두 knowledge 항목을 추가·변경한 뒤 `skills/project-context/scripts/verify_knowledge.py`로 사용자 원문과 실제 저장된 항목의 의미를 확인한다. Claude는 `distiller`, Codex는 정리 단계의 `distiller` 또는 `project-context` 직접 수행 경로에서 같은 검증기를 사용한다.
-
-입력 JSON은 `{"user_quote": "중복은 필요할 때만 제거하자", "record": "decisions.md", "line": 3}` 형태다. 사용자가 제안에 답해 결정한 항목은 그 제안 원문을 선택 필드 `context`로 함께 넣는다. `--cwd <checkout> --input <JSON 파일>`을 전달한다. 프로젝트의 외부 기록에서 지정한 한 줄만 읽어 사용자 원문, 주어진 `context`와 함께 TypeSafe Jev로 전송하며 `TYPESAFE_API_KEY`가 필요하다. `--dry-run`은 전송 없이 요청을 확인한다. 전체 대화나 기록 파일은 보내지 않는다.
-
-의미 보존은 종료 코드 `0`, 의미 변경·불확실은 `1`, 키 부재·API 오류·잘못된 입력은 `2`다. 파일은 자동 수정하지 않는다. 변경·불확실은 원문을 다시 확인하고 오류는 미검증으로 보고한다. 사용자 발언의 진위나 기록의 승인 여부를 Jev가 대신 결정하지 않는다.
-
 ## 글 작성과 Codex 검수
 
 경험 글은 `experience-writing`, 학습 노트는 `note`가 작성과 미완성 내용 보충을 맡는다. 사용자의 생각·경험은 근거가 있을 때만 보충한다. 별도 `writing-reviewer`가 `writing-tone` 기준으로 내용·저자의 판단·읽는 흐름·산문·반복·핵심·시각자료를 검수하고, 작성자가 확인된 문제를 수정해 수정본까지 같은 요청에서 완성한다. 리뷰 지적만 보고하고 멈추지 않는다. 검수만 요청한 글은 바꾸지 않는다.

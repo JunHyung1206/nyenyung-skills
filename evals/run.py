@@ -32,10 +32,10 @@ KNOWLEDGE_FILES = ("pitfalls.md", "decisions.md")
 
 
 def allowed_tools():
-    # 정리 단계에는 경로 도우미와 의미 검증기만 허용한다. 임의의 Python·Bash 실행 권한은 주지 않는다.
+    # 정리 단계에는 경로 도우미만 허용한다. 임의의 Python·Bash 실행 권한은 주지 않는다.
     claude = pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR") or pathlib.Path.home() / ".claude").expanduser()
     paths = set()
-    for script in ("resolve_project.py", "verify_knowledge.py"):
+    for script in ("resolve_project.py",):
         relative = "skills/project-context/scripts/" + script
         paths.update((str(EVALS.parent / relative), str(claude / relative)))
         if not os.environ.get("CLAUDE_CONFIG_DIR"):
