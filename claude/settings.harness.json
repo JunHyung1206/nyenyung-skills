@@ -1,6 +1,7 @@
 {
   "permissions": { "ask": ["Bash(git push *)"] },
   "attribution": { "commit": "" },
+  "autoCompactWindow": 300000,
   "pluginConfigs": {
     "cc-plugin-agents-md@builtin": {
       "options": { "instructionFiles": "claude-md-and-agents-md" }
@@ -16,6 +17,9 @@
     ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/suggest_compact.py\" || exit 0", "timeout": 5 }] }
+    ],
+    "PreCompact": [
+      { "hooks": [{ "type": "command", "command": "cat \"$HOME/source/agent-harness/claude/hooks/compact_instructions.md\" || exit 0", "timeout": 5 }] }
     ]
   }
 }

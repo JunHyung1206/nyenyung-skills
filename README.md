@@ -44,9 +44,11 @@ git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harne
 - `attribution.commit`: 커밋에 Claude 공동 작성자 줄을 넣지 않는다.
 - `pluginConfigs`: `CLAUDE.md`와 함께 `AGENTS.md`도 지침 파일로 읽는다.
 - `deniedMcpServers`: claude.ai Google Drive 커넥터를 막는다.
-- `hooks.SessionStart`: `claude/hooks/load_knowledge.py`가 현재 프로젝트의 `project-context` knowledge 기록(`pitfalls.md`, `decisions.md`)과 세션 transcript 경로를 컨텍스트에 넣는다. 기록은 작업 마무리의 정리 단계에서 `distiller` 서브에이전트가 갱신한다.
+- `autoCompactWindow`: 대화 컨텍스트가 300k 토큰에 닿으면 자동 압축한다. 기본값(1M 창에서 약 967k)에서는 매 호출이 긴 대화 전체를 다시 읽는다. 데스크톱 앱 세션에도 적용되는지는 `measure_procedures.py`의 자동 압축 직전 크기로 확인한다.
+- `hooks.PreCompact`: `claude/hooks/compact_instructions.md`를 압축 요약 지시로 넘겨, 사용자 요청·교정·결정 원문과 진행 단계, 검증 여부, 바꾼 파일 경로가 요약에 남게 한다.
+- `hooks.SessionStart`: `claude/hooks/load_knowledge.py`가 현재 프로젝트의 `project-context` knowledge 기록(`pitfalls.md`, `decisions.md`)과 세션 transcript 경로를 컨텍스트에 넣는다. Claude Code가 10,000자를 넘는 hook 출력을 앞 2,000자 미리보기로 바꾸므로 전체를 9,000자 안에 맞춘다. 넘치면 교정을 먼저(6,000자까지), 남은 자리에 결정을 최근 항목부터 항목 단위로 싣고 빠진 항목 수와 파일 경로를 알린다. 기록은 작업 마무리의 정리 단계에서 `distiller` 서브에이전트가 갱신한다.
 - `hooks.PreToolUse`(Bash): `claude/hooks/block_pr_attribution.py`가 `gh pr create/edit`의 본문(명령 문자열과 `--body-file` 파일)에 "Generated with Claude Code" 문구가 있으면 exit 2로 막아 Claude가 문구를 빼고 다시 실행하게 한다.
-- `hooks.UserPromptSubmit`: `claude/hooks/suggest_compact.py`가 transcript의 마지막 usage로 대화 컨텍스트 크기를 재고, 200k 토큰을 넘으면 그 뒤 100k마다 한 번씩 Claude에게 작업 경계에서 `/compact`나 새 세션을 제안하라고 알린다. 기본 1M 창에서는 자동 압축이 거의 다 차서야 일어나므로 그 전에 끊을 시점을 잡기 위한 것이다. transcript 형식은 문서화되지 않아, 읽지 못하면 알리지 않는다.
+- `hooks.UserPromptSubmit`: `claude/hooks/suggest_compact.py`가 transcript의 마지막 usage로 대화 컨텍스트 크기를 재고, 200k 토큰을 넘으면 그 뒤 100k마다 한 번씩 Claude에게 작업 경계에서 `/compact`나 새 세션을 제안하라고 알린다. 자동 압축에 닿기 전에 작업 경계에서 끊을 시점을 잡기 위한 것이다. transcript 형식은 문서화되지 않아, 읽지 못하면 알리지 않는다.
 
 합칠 때 객체는 키마다 합치고, 배열은 기존 항목을 두고 빠진 항목만 더한다. 그 밖의 값이 다르면 하네스 값으로 바꾼다. 하네스에 없는 키는 건드리지 않으므로, `settings.harness.json`에서 값을 지워도 로컬 파일에는 그 값이 남는다.
 
