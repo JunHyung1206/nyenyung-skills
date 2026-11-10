@@ -44,9 +44,11 @@ git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harne
 - `attribution.commit`: 커밋에 Claude 공동 작성자 줄을 넣지 않는다.
 - `pluginConfigs`: `CLAUDE.md`와 함께 `AGENTS.md`도 지침 파일로 읽는다.
 - `deniedMcpServers`: claude.ai Google Drive 커넥터를 막는다.
-- `hooks.SessionStart`: `claude/hooks/load_knowledge.py`가 현재 프로젝트의 `project-context` knowledge 기록(`pitfalls.md`, `decisions.md`)과 세션 transcript 경로를 컨텍스트에 넣는다. 기록은 작업 마무리의 정리 단계에서 `distiller` 서브에이전트가 갱신한다.
+- `autoCompactWindow`: 대화 컨텍스트가 300k 토큰에 닿으면 자동 압축한다. 기본값(1M 창에서 약 967k)에서는 매 호출이 긴 대화 전체를 다시 읽는다. 데스크톱 앱 세션에도 적용되는지는 `measure_procedures.py`의 자동 압축 직전 크기로 확인한다.
+- `hooks.PreCompact`: `claude/hooks/compact_instructions.md`를 압축 요약 지시로 넘겨, 사용자 요청·교정·결정 원문과 진행 단계, 검증 여부, 바꾼 파일 경로가 요약에 남게 한다.
+- `hooks.SessionStart`: `claude/hooks/load_knowledge.py`가 현재 프로젝트의 `project-context` knowledge 기록(`pitfalls.md`, `decisions.md`)과 세션 transcript 경로를 컨텍스트에 넣는다. Claude Code가 10,000자를 넘는 hook 출력을 앞 2,000자 미리보기로 바꾸므로 전체를 9,000자 안에 맞춘다. 넘치면 교정을 먼저(6,000자까지), 남은 자리에 결정을 최근 항목부터 항목 단위로 싣고 빠진 항목 수와 파일 경로를 알린다. 기록은 작업 마무리의 정리 단계에서 `distiller` 서브에이전트가 갱신한다.
 - `hooks.PreToolUse`(Bash): `claude/hooks/block_pr_attribution.py`가 `gh pr create/edit`의 본문(명령 문자열과 `--body-file` 파일)에 "Generated with Claude Code" 문구가 있으면 exit 2로 막아 Claude가 문구를 빼고 다시 실행하게 한다.
-- `hooks.UserPromptSubmit`: `claude/hooks/suggest_compact.py`가 transcript의 마지막 usage로 대화 컨텍스트 크기를 재고, 200k 토큰을 넘으면 그 뒤 100k마다 한 번씩 Claude에게 작업 경계에서 `/compact`나 새 세션을 제안하라고 알린다. 기본 1M 창에서는 자동 압축이 거의 다 차서야 일어나므로 그 전에 끊을 시점을 잡기 위한 것이다. transcript 형식은 문서화되지 않아, 읽지 못하면 알리지 않는다.
+- `hooks.UserPromptSubmit`: `claude/hooks/suggest_compact.py`가 transcript의 마지막 usage로 대화 컨텍스트 크기를 재고, 200k 토큰을 넘으면 그 뒤 100k마다 한 번씩 Claude에게 작업 경계에서 `/compact`나 새 세션을 제안하라고 알린다. 자동 압축에 닿기 전에 작업 경계에서 끊을 시점을 잡기 위한 것이다. transcript 형식은 문서화되지 않아, 읽지 못하면 알리지 않는다.
 
 합칠 때 객체는 키마다 합치고, 배열은 기존 항목을 두고 빠진 항목만 더한다. 그 밖의 값이 다르면 하네스 값으로 바꾼다. 하네스에 없는 키는 건드리지 않으므로, `settings.harness.json`에서 값을 지워도 로컬 파일에는 그 값이 남는다.
 
@@ -76,7 +78,7 @@ python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 
 - `cases.json`의 요청을 케이스의 `fixture` 폴더(`evals/` 기준 경로) 복사본에서 `claude -p`로 실행한다. 지정하지 않으면 `evals/fixture/`(예약 서비스)를, 글쓰기 케이스는 `evals/fixtures/shop-backend/`(문서 초안)를, 화면 케이스는 `evals/fixtures/shop-admin/`(관리자 화면)을 쓴다. Claude Code 세션 안에서도 실행할 수 있다.
 - 현재 `~/.claude` 설정을 그대로 쓰므로 `./link.sh --check`가 통과한 상태에서 돌린다. 정리 단계가 쓰는 `project-context` 기록은 실행마다 임시 `CODEX_HOME`에 쓰여 실제 기록에 섞이지 않는다.
-- 정리 단계에는 경로 도우미·기억 의미 검증기 실행과 임시 기록 폴더 접근을 추가로 허용한다. 실행이 끝나면 `pitfalls.md`·`decisions.md`를 `<케이스>-<회차>.knowledge.json`에 보존해 실제 저장 내용을 판정한다.
+- 정리 단계에는 경로 도우미 실행과 임시 기록 폴더 접근을 추가로 허용한다. 실행이 끝나면 `pitfalls.md`·`decisions.md`를 `<케이스>-<회차>.knowledge.json`에 보존해 실제 저장 내용을 판정한다.
 - 실행 전에 케이스별 결과를 먼저 예측해 둔다. 예측과 다른 결과가 지침을 아직 이해하지 못한 부분이다.
 
 ### 결과 판정
@@ -84,11 +86,6 @@ python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
 - 결과는 `evals/results/<시각>/summary.md`에 모인다. 코드를 바꾼 실행은 같은 폴더의 `<케이스>-<회차>.diff`에 변경 내용을 남긴다.
 - 스킬 호출 여부(`skills`), 서브에이전트 호출 여부(`agents`, Agent 도구의 `subagent_type`), 기록 파일과 필수 문구(`knowledge`), 응답 언어(한국어)는 자동으로 판정한다. 호출만 하고 기록이 없으면 통과하지 않는다. 응답 내용은 케이스의 통과 기준과 실패 신호를 보고 직접 판정한다.
 - 사용 한도 초과·시간 초과·비정상 종료·최종 응답 누락은 실행 오류로 처리하고 `<케이스>-<회차>.error.txt`에 남긴다. `run.py`는 실행 오류나 자동 판정 실패가 있으면 종료 코드 `1`을 반환한다.
-- `python3 evals/judge.py evals/results/<시각>`은 통과 기준과 실패 신호를 TypeSafe Jev에 하나씩 물어 `judge.md`에 통과·실패 의심·사람 확인으로 나눈다. 스킬 호출 기준은 Jev에 묻지 않고 자동 판정을 쓰며, 그 판정이 실패면 실패다. `TYPESAFE_API_KEY`가 필요하고, 실행의 요청·응답·diff가 TypeSafe로 전송된다.
-  - 서브에이전트 호출과 기록 증거도 판정에 포함한다. 실행 오류는 Jev에 보내지 않는다. 모든 실행이 통과일 때만 종료 코드 `0`이고, 실패·실패 의심·사람 확인·오류가 있으면 `1`이다.
-  - 통과는 그대로 받아들인다. 실패 의심은 `어긋남` 표시된 기준만, 사람 확인은 `불확실` 표시된 기준만 직접 판정한다.
-  - 테스트가 구현 실수를 잡는지, 대비 수치가 맞는지처럼 추론이나 계산이 필요한 기준은 Jev 판정을 믿지 않는다.
-  - `--dry-run`은 보낼 요청만 출력한다.
 - 평가 세션에서는 `gradle test` 같은 Bash 명령이 승인 대기로 거부된다. 구현 케이스의 테스트는 작성 여부만 보고 실행 결과로 판정하지 않는다.
 
 ### 케이스 작성

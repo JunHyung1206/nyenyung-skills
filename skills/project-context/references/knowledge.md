@@ -1,6 +1,6 @@
 # knowledge records
 
-At the wrap-up step at the end of work, carry this session's user corrections and decisions over to the next session. They live in `memory_dir/knowledge/`, returned by the path helper, in two files. The next session reads both files when it starts.
+At the wrap-up step at the end of work, carry this session's user corrections and decisions over to the next session. They live in `memory_dir/knowledge/`, returned by the path helper, in two files. The next session starts with about 9,000 characters of them: the newest whole entries of `pitfalls.md` first (up to about 6,000 characters), then the newest entries of `decisions.md` in the room left. Entries beyond that stay in the file and are read only when a session looks them up, so add new entries at the end and keep `pitfalls.md` inside its share.
 
 | File | What to keep |
 |---|---|
@@ -23,8 +23,9 @@ At the wrap-up step at the end of work, carry this session's user corrections an
 
 - One entry is one line. Do not state a date, and end with an action the next session can follow as is.
 - Quote the user's words briefly as the evidence for a correction. Do not keep guessed causes or general good habits.
-- If the same content already exists, do not add a new entry; attach the evidence to the existing entry. When a decision changes, update the existing entry to the current standard. Keep the history of when it changed and what it said before only when the user asks.
-- When a file exceeds 30 entries, merge overlapping entries and delete entries whose mistake can no longer happen because the code already reflects them.
+- If the same content already exists, do not add a new entry; attach the evidence to the existing entry and move that entry to the end of the file, so a correction the user had to repeat is among the entries the next session loads. When a decision changes, update the existing entry to the current standard and move it to the end the same way. Keep the history of when it changed and what it said before only when the user asks.
+- Keep an entry short enough to act on: when attached evidence makes it long, keep the one or two quotes that fix its meaning and drop the rest.
+- When `pitfalls.md` exceeds 6,000 characters or a file exceeds 30 entries, merge overlapping entries and delete entries whose mistake can no longer happen because the code already reflects them, before adding new ones.
 
 ## Check against the quote
 

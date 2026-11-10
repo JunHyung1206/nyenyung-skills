@@ -12,9 +12,9 @@ The targets are the files, skills, or diff the user specifies. If none are speci
 
 ## Measure Procedures Before Sentences
 
-A sentence costs little; the procedure it triggers (reviewer subagents, fault injection, hooks that block Stop, the distill step) costs most of the tokens and time. Measure procedures first, then trim sentences.
+Cost follows this order: how large the conversation context grows (every call re-reads all of it), then the procedures a sentence triggers (reviewer subagents, fault injection, hooks that block Stop, the distill step), then the sentences themselves. Measure in that order, and trim sentences last.
 
-1. Run `python3 scripts/measure_procedures.py --since <YYYY-MM-DD>`. It reads local logs only and prints main-session tokens, subagent runs and tokens by type, hook blocks by command, and skill reads in Claude and Codex, leaving out harness-maintenance sessions and eval runs.
+1. Run `python3 scripts/measure_procedures.py --since <YYYY-MM-DD>`. It reads local logs only and prints session length (context at first call, share of context tokens re-read above 200k and 300k, compactions and their size), control (calls per user message, interrupts, how many code-editing sessions ran each reviewer), main-session tokens, subagent runs and tokens by type, hook blocks by command, and skill reads in Claude and Codex, leaving out harness-maintenance sessions and eval runs. If most context tokens sit above 200k, fix session length (the auto-compact window, splitting work into sessions) before anything else.
 2. For the most expensive procedures, have a subagent read their reports in those sessions and count what each caught that was then acted on (defects fixed, test gaps found, drift warnings accepted), plus what the user said about it. Give it the question, not the answer you expect.
 3. Decide per procedure by cost against yield, and show the user the numbers: delete one that never fires or catches nothing, shrink one whose yield is concentrated (cap counts, narrow the trigger), keep one that catches what the main agent missed.
 
