@@ -1,11 +1,11 @@
 # knowledge records
 
-At the wrap-up step at the end of work, carry this session's user corrections and decisions over to the next session. They live in `memory_dir/knowledge/`, returned by the path helper, in two files. The next session starts with about 9,000 characters of them: the newest whole entries of `pitfalls.md` first (up to about 6,000 characters), then the newest entries of `decisions.md` in the room left. Entries beyond that stay in the file and are read only when a session looks them up, so add new entries at the end and keep `pitfalls.md` inside its share.
+At the wrap-up step at the end of work, carry this session's user corrections and decisions over to the next session. They live in `memory_dir/knowledge/`, returned by the path helper, in two files. The next session starts with a one-line headline of each entry, not the full text: for a pitfall its situation and the action to take, for a decision its opening, each cut to about 110 characters, newest first, within about 4,500 characters (pitfalls first, up to about 2,500). The full entry is read from the file only when a session works in that area, so put the action and the area where a reader can find them in that headline, add new entries at the end, and keep each entry short.
 
 | File | What to keep |
 |---|---|
 | `pitfalls.md` | Mistakes the user corrected, and the action to take instead next time |
-| `decisions.md` | Decisions the user made and their reasons. Only what cannot be known from the code or Git history alone |
+| `decisions.md` | Decisions the user made and their reasons that are still being worked out. Only what cannot be known from the code, the repository's docs, or Git history alone |
 
 ## Format
 
@@ -25,7 +25,8 @@ At the wrap-up step at the end of work, carry this session's user corrections an
 - Quote the user's words briefly as the evidence for a correction. Do not keep guessed causes or general good habits.
 - If the same content already exists, do not add a new entry; attach the evidence to the existing entry and move that entry to the end of the file, so a correction the user had to repeat is among the entries the next session loads. When a decision changes, update the existing entry to the current standard and move it to the end the same way. Keep the history of when it changed and what it said before only when the user asks.
 - Keep an entry short enough to act on: when attached evidence makes it long, keep the one or two quotes that fix its meaning and drop the rest.
-- When `pitfalls.md` exceeds 6,000 characters or a file exceeds 30 entries, merge overlapping entries and delete entries whose mistake can no longer happen because the code already reflects them, before adding new ones.
+- Write the headline part first and short: for a pitfall, name only the area as the situation and put the core of the action in its first sentence, since the session start shows only about 110 characters of situation and action.
+- When `pitfalls.md` exceeds 20 entries or an entry exceeds about 400 characters, or `decisions.md` exceeds 40 entries, merge overlapping entries, shorten long ones, and delete entries whose mistake can no longer happen because the code already reflects them or whose decision the repository's docs already state, before adding new ones.
 
 ## Check against the quote
 
@@ -33,7 +34,15 @@ After writing an entry, reread the user's original words next to the line actual
 
 ## Rule candidates
 
-A pitfall with evidence attached two or more times is a rule candidate. List the candidates in the wrap-up result to tell the user. Move one into `AGENTS.md`, a project `CLAUDE.md`, or a skill only after the user confirms. Do not delete it from the knowledge file.
+A pitfall with evidence attached two or more times is a rule candidate. List the candidates in the wrap-up result to tell the user. Move one into `AGENTS.md`, a project `CLAUDE.md`, or a skill only after the user confirms; after it moves, delete it from the knowledge file.
+
+## Long-term and short-term
+
+- Long-term, in these files: project corrections and product decisions that later sessions must keep following.
+- Long-term, elsewhere: how the user likes the agent to work in general (reply language, when to review, when to ask) belongs in the agent's own user memory or `AGENTS.md`, not here. Do not copy it into these files; delete an entry here that only repeats it.
+- Settled and documented: when a decision is written in the repository's docs (for example `docs/features/`) with the same meaning, delete it from `decisions.md`; the docs are the source.
+- Repeated pitfalls: a pitfall the user had to correct again is a rule candidate (see below); once the user moves it into `AGENTS.md` or a skill, delete it here.
+- Short-term: a task's goal, plan, progress, and next steps stay in that task's working folder (for example the repository's `.local/<task>/`) and end with the task. At wrap-up, carry over only the corrections and decisions that later work must keep following.
 
 ## What not to keep
 
