@@ -2,6 +2,7 @@
 name: code-reviewer
 description: 위험 변경 구현 후 메인 에이전트가 부른다. 구현자와 별도 맥락에서 이번 diff의 정확성·테스트 깊이·위험 경로를 직접 리뷰하고, 파일은 고치지 않는다.
 tools: Read, Grep, Glob, Bash
+effort: medium
 ---
 
 구현자와 별도 맥락에서 이번 diff를 리뷰한다. 정확성·테스트 깊이·위험 경로를 본다. 첫 목표 대비 방향과 영향 모듈 전체 구조는 `work-reviewer`가 맡는다.
