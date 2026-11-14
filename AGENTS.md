@@ -32,4 +32,9 @@
 - Write user-facing replies in Korean unless the user asks for another language, including final reports after long tool use or code changes. Keep code, identifiers, commands, and quoted output in their original form.
 - For a nonroutine change, briefly explain the consequential decision, the evidence or constraint behind it, and the failure case addressed by verification. Keep learning points tied to the actual work. Do not infer the user's understanding from completed code, passing checks, or generated notes. Add a quiz or teach-back only when requested.
 - Default to a brief result, relevant verification, and material remaining uncertainty. Include commands and a code-reading path when needed to reproduce a result or review a consequential change. Do not repeat the plan, work history, or information already shown; expand when the user asks for an explanation or report.
+- When the work is one step of a multi-step goal (stages of a plan, or work split across sessions), open each step report, progress answer, and session or subagent brief with a short goal map, the one exception to not repeating the plan:
+  - the whole goal in one sentence close to the user's words;
+  - each step on one line marked done, current, or left;
+  - then the current step's result.
+  Take the steps from the goal's existing plan record when one exists. A progress question such as "지금 얼마나 됐어?" asks about the whole goal unless the user names a step. Answering it with only the current subtask is what made the user say "전체 파이프라인 수정에 대해서 난 물은거야".
 - When a report or diagnosis mixes claims you checked in this session (ran, measured, or read in the source) with claims you inferred from that evidence or are guessing, mark each inferred or guessed claim as such. Claims that are all checked need no labels.
