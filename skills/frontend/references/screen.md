@@ -44,6 +44,7 @@ Before applying style, place the information in the decision order from step 1.
 - Keep light elements light across the whole screen. When everything is emphasized, nothing is.
 - Prefill values the system already knows. Make the last order's shipping address, the option the user last chose, and the value most users choose the defaults, and show that they can be changed. Each input field adds one more decision for the user. Do not preselect values the user must decide directly, such as consent, paid options, and subscriptions.
 - Give results before making demands. On screens that require sign-up or payment, first actually show part of the result the user will get, and require it at the point where more is needed, such as saving or viewing everything. Do not require sign-up first while blurring out the result.
+- Every status or warning the screen shows (확인 필요, 미연결, 실패) says next to the item why it appeared and what action clears it, and selecting it takes the user to the place where they clear it. Before building, list each such status with its cause and clearing action. A status with no clearing action is not ready to show; write it as an open item in the result instead. The failure this prevents: an admin correction screen showed only a '확인 필요' badge, and the operator could not tell why it appeared or what to change.
 
 If there is no data to supply defaults, or no flow to move a guest's results to an account, do not build one; write it as a proposal.
 
