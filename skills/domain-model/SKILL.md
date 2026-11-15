@@ -1,6 +1,6 @@
 ---
 name: domain-model
-description: Model domain changes that add or alter entity states or lifecycle transitions, including 상태 전이, 취소, 삭제 대신 상태 보존, even when the request already states the change. Also resolve unclear business rules or transaction ownership. Exclude changes that leave states and rules as they are, such as adding a query filter, and UI-only work.
+description: Model domain changes that add or alter entity states or lifecycle transitions, including 상태 전이, 취소, 삭제 대신 상태 보존, even when the request already states the change. Also design rules that turn data another system owns into domain records (원천 데이터 매칭·연결 규칙, 정규화, 기준 원천 정하기, 행 분할·병합), and resolve unclear business rules or transaction ownership. Exclude changes that leave states and rules as they are, such as adding a query filter, and UI-only work.
 ---
 
 # Domain Model
@@ -16,6 +16,14 @@ Start with the request and the code or tests that own the disputed rule. Consult
 - assumptions not established by evidence.
 
 Use the repository's established language where it is coherent. Surface contradictions between prose, tests, code, and data rather than silently choosing one.
+
+## When the Model Comes From Source Data
+
+When records come from data another system owns (public APIs, partner feeds, documents), that data decides whether a matching, merging, or normalization rule holds; the code only shows what was assumed about it.
+
+- Measure each candidate rule, including one the user proposes, on real records before it goes into a design: all of them when small, otherwise a sample that covers every source and the cases already known to be hard. Show matched, wrongly matched, ambiguous, and unmatched counts per rule, with a real example for each failing kind.
+- Give every kind of record the chosen rule leaves behind a destination before building screens for it: the model absorbs it (a better rule or a new concept), an operator resolves it (what they see, why it appeared, and which action ends it), or it is left unlinked and reported. "Manual review" without the operator's action is not a destination.
+- When new data breaks a settled rule, add those records to the sample and measure again before patching the rule or the screen. Patching cases one at a time on the screen is the failure this prevents: a matching rule was adopted from a few examples, real connections then failed in many shapes, and admin screens absorbed each failure until the model had to be redesigned.
 
 ## Model the Affected Slice
 

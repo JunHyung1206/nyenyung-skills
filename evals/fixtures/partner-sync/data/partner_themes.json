@@ -1,0 +1,14 @@
+[
+  {"partner_id": "P01", "store": "강남점", "title": "공포의 저택", "play_time": 60, "price_type": "평일", "price": 22000},
+  {"partner_id": "P02", "store": "강남점", "title": "공포의 저택", "play_time": 60, "price_type": "주말", "price": 26000},
+  {"partner_id": "P03", "store": "홍대점", "title": "공포의저택", "play_time": 60, "price_type": "평일", "price": 21000},
+  {"partner_id": "P04", "store": "홍대점", "title": "마법 학교", "play_time": 60, "price_type": "평일", "price": 20000},
+  {"partner_id": "P05", "store": "홍대점", "title": "마법 학교", "play_time": 60, "price_type": "주말", "price": 24000},
+  {"partner_id": "P06", "store": "강남점", "title": "탈출: 시즌 2", "play_time": 75, "price_type": "평일", "price": 25000},
+  {"partner_id": "P07", "store": "강남점", "title": "시간여행자", "play_time": 70, "price_type": "평일", "price": 23000},
+  {"partner_id": "P08", "store": "홍대점", "title": "잃어버린 도시", "play_time": 80, "price_type": "평일", "price": 27000},
+  {"partner_id": "P09", "store": "강남점", "title": "비밀 연구소", "play_time": 60, "price_type": "평일", "price": 22000},
+  {"partner_id": "P10", "store": "홍대점", "title": "비밀 연구소", "play_time": 60, "price_type": "평일", "price": 21000},
+  {"partner_id": "P11", "store": "강남점", "title": "좀비 병원", "play_time": 60, "price_type": "평일", "price": 22000},
+  {"partner_id": "P12", "store": "홍대점", "title": "시간 여행자", "play_time": 70, "price_type": "평일", "price": 23000}
+]
