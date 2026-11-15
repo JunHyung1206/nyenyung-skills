@@ -94,6 +94,7 @@ If you could not confirm the project scale, point out only the visual inconsiste
 | Every function is reachable by keyboard, in an order that matches the screen flow | WCAG 2.1.1 A, 2.4.3 A | 측정 (Tab navigation) |
 | The focus indicator is visible (suspect `outline: none` without a replacement) | WCAG 2.4.7 AA | 코드, 측정 |
 | A fixed header or bottom bar does not fully cover the focused element | WCAG 2.4.11 AA | 측정 |
+| An open modal keeps Tab focus inside it, closes with Escape, and returns focus to the control that opened it | WAI-ARIA APG Dialog pattern | 측정 (Tab navigation) |
 | No important information exists only on Hover (touch devices have no Hover) | 실무 | 코드 |
 | Icons and text placed on images are visible on both bright and dark images (translucent background, outline). If contrast falls short on the current image, judge by the WCAG criterion; if it falls short only on other images, judge by the 실무 criterion | WCAG 1.4.3·1.4.11 AA, 실무 | 측정 (swap images), 코드 |
 
