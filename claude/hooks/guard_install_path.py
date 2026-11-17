@@ -9,14 +9,17 @@ Work happens in a worktree instead. Worktrees under the checkout's .claude/workt
 import json
 import os
 from pathlib import Path
-import shlex
 import sys
 
-SEPARATORS = "();&|\n"
+from shell_commands import is_separator, tokens
+
 MESSAGE = (
     "설치 경로 {install}는 모든 세션이 쓰는 하네스라 main에 두고 고치지 않는다. "
-    "worktree를 만들어(`git worktree add -b <브랜치> .claude/worktrees/<이름> main`) 그 안에서 고친다."
+    "worktree를 만들어(`git -C {install} worktree add -b <브랜치> .claude/worktrees/<이름> main`) 그 안에서 고친다."
 )
+PREFIXES = {"if", "then", "elif", "else", "do", "!", "command", "env"}
+CD_OPTIONS = {"-L", "-P", "-e", "-@", "--"}
+GIT_VALUED_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 
 
 def install_path():
@@ -30,29 +33,8 @@ def in_install_checkout(path, install):
     return not path.is_relative_to(install / ".claude" / "worktrees")
 
 
-def commands(text):
-    lexer = shlex.shlex(text.replace("\\\n", ""), posix=True, punctuation_chars=SEPARATORS)
-    lexer.whitespace = " \t\r"
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    try:
-        tokens = list(lexer)
-    except ValueError:
-        return
-    command = []
-    for token in tokens:
-        if token and all(character in SEPARATORS for character in token):
-            if command:
-                yield command
-            command = []
-        else:
-            command.append(token)
-    if command:
-        yield command
-
-
-def directory(base, value):
-    return base / Path(os.path.expanduser(value))
+def expand(value):
+    return Path(os.path.expandvars(os.path.expanduser(value)))
 
 
 def leaves_main(args):
@@ -62,25 +44,51 @@ def leaves_main(args):
     return words != ["main"]
 
 
-def changes_branch(command, cwd, install):
+def run(command, cwd, install):
+    """Return (blocked, cwd after the command) for one simple command."""
     for index, token in enumerate(command):
-        if token in {"if", "then", "elif", "else", "do", "!", "command", "env"} or ("=" in token and not token.startswith("-")):
+        if token in PREFIXES or ("=" in token and not token.startswith("-")):
             continue
         if token == "cd":
-            target = command[index + 1] if index + 1 < len(command) else "~"
-            return False, directory(cwd, target)
+            targets = [arg for arg in command[index + 1:] if arg not in CD_OPTIONS]
+            if targets[:1] == ["-"]:
+                return False, cwd
+            return False, cwd / expand(targets[0] if targets else "~")
         if Path(token).name != "git":
             return False, cwd
         args = command[index + 1:]
         where = cwd
-        while args[:1] in (["-C"], ["-c"]):
-            if args[0] == "-C" and len(args) > 1:
-                where = directory(where, args[1])
-            args = args[2:]
+        while args and args[0].startswith("-"):
+            option = args.pop(0)
+            if option in GIT_VALUED_OPTIONS and args:
+                value = args.pop(0)
+                if option == "-C":
+                    where = where / expand(value)
         if args[:1] in (["checkout"], ["switch"]) and leaves_main(args[1:]):
             return in_install_checkout(where, install), cwd
         return False, cwd
     return False, cwd
+
+
+def blocks_bash(text, cwd, install):
+    # A subshell `( ... )` keeps its `cd` to itself, so the directory before `(` comes back after `)`.
+    outer = []
+    command = []
+    for token in tokens(text) + [";"]:
+        if not is_separator(token):
+            command.append(token)
+            continue
+        if command:
+            blocked, cwd = run(command, cwd, install)
+            if blocked:
+                return True
+            command = []
+        for character in token:
+            if character == "(":
+                outer.append(cwd)
+            elif character == ")" and outer:
+                cwd = outer.pop()
+    return False
 
 
 def main():
@@ -92,17 +100,14 @@ def main():
     if not isinstance(tool_input, dict):
         return 0
     install = install_path()
-    blocked = False
     target = tool_input.get("file_path") or tool_input.get("notebook_path")
     command = tool_input.get("command")
     if isinstance(target, str):
-        blocked = in_install_checkout(Path(os.path.expanduser(target)), install)
+        blocked = in_install_checkout(expand(target), install)
     elif isinstance(command, str):
-        cwd = Path(event.get("cwd") or os.getcwd())
-        for part in commands(command):
-            blocked, cwd = changes_branch(part, cwd, install)
-            if blocked:
-                break
+        blocked = blocks_bash(command, Path(event.get("cwd") or os.getcwd()), install)
+    else:
+        blocked = False
     if blocked:
         print(MESSAGE.format(install=install), file=sys.stderr)
         return 2

@@ -17,7 +17,7 @@ cd ~/source/agent-harness
 
 ## 설치 후 수정과 업데이트
 
-- 이미 연결된 스킬의 문구는 `skills/<name>/SKILL.md`에서 수정한다. 설치된 링크가 그 파일을 가리킨다.
+- 이미 연결된 스킬의 문구는 worktree의 `skills/<name>/SKILL.md`에서 고친다. 병합 뒤 설치 경로에서 `git pull --ff-only`를 실행하면 설치된 링크가 가리키는 파일에 반영된다.
 - 스킬이나 Claude 서브에이전트를 추가·삭제했거나 링크가 끊겼다면 설치 경로에서 `./link.sh`를 실행한다. 연결 상태만 확인하려면 `./link.sh --check`를 실행한다.
 - 최신 하네스를 적용하려면 설치 경로의 `main`에서 `git pull --ff-only && ./install.sh`를 실행한다. 현재 체크아웃을 다시 적용하려면 `./install.sh`를 실행한다. [Claude 설정 병합과 복구](claude/README.md)
 

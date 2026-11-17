@@ -50,7 +50,8 @@ class GuardInstallPathTests(unittest.TestCase):
 
     def test_blocks_branch_changes_in_install_checkout(self):
         for command in ("git checkout -b feat/x", "git switch -c fix/y", "git checkout feat/x",
-                        "git checkout -- AGENTS.md", "git status && git switch feat/x"):
+                        "git checkout -- AGENTS.md", "git checkout main -- AGENTS.md",
+                        "git status && git switch feat/x"):
             with self.subTest(command=command):
                 self.assertBlocked(self.run_hook({"command": command}))
 
@@ -58,6 +59,20 @@ class GuardInstallPathTests(unittest.TestCase):
         self.assertBlocked(self.run_hook({"command": f"cd {self.install} && git checkout -b feat/x"}, cwd=self.other))
         self.assertBlocked(self.run_hook({"command": "cd ~/source/agent-harness; git switch feat/x"}, cwd=self.other))
         self.assertBlocked(self.run_hook({"command": f"git -C {self.install} checkout feat/x"}, cwd=self.other))
+        self.assertBlocked(self.run_hook({"command": 'git -C "$HOME/source/agent-harness" switch feat/x'}, cwd=self.other))
+        self.assertBlocked(self.run_hook({"command": 'cd "$HOME/source/agent-harness" && git switch feat/x'}, cwd=self.other))
+        self.assertBlocked(self.run_hook({"command": "cd -- ~/source/agent-harness && git switch feat/x"}, cwd=self.other))
+
+    def test_sees_git_global_options_and_subshell_scope(self):
+        for command in ("git --no-pager switch feat/x", "git -c core.pager=cat checkout -b feat/x",
+                        "(cd /tmp); git switch feat/x", f"(cd {self.worktree}) && git checkout feat/x"):
+            with self.subTest(command=command):
+                self.assertBlocked(self.run_hook({"command": command}))
+        self.assertEqual(self.run_hook({"command": f"(cd {self.worktree} && git switch -c feat/x)"}).returncode, 0)
+
+    def test_message_points_to_a_worktree_of_the_install_checkout(self):
+        result = self.run_hook({"file_path": str(self.install / "AGENTS.md")}, cwd=self.other)
+        self.assertIn(f"git -C {self.install.resolve()} worktree add", result.stderr)
 
     def test_allows_returning_to_main_and_branch_work_elsewhere(self):
         allowed = [
@@ -66,6 +81,7 @@ class GuardInstallPathTests(unittest.TestCase):
             ("git worktree add -b feat/x .claude/worktrees/x main", self.install),
             ("git checkout -b feat/x", self.worktree),
             (f"cd {self.worktree} && git switch -c feat/x", self.install),
+            ("cd .claude/worktrees/topic && git checkout -b feat/x", self.install),
             (f"git -C {self.worktree} checkout feat/x", self.install),
             ("git checkout -b feat/x", self.other),
             ("echo git checkout -b feat/x", self.install),

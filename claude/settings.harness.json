@@ -14,7 +14,7 @@
     ],
     "PreToolUse": [
       { "matcher": "Bash", "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/block_pr_attribution.py\"", "timeout": 5 }] },
-      { "matcher": "Edit|Write|NotebookEdit|Bash", "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/guard_install_path.py\"", "timeout": 5 }] }
+      { "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash", "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/guard_install_path.py\"", "timeout": 5 }] }
     ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/suggest_compact.py\" || exit 0", "timeout": 5 }] }
