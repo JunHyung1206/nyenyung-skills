@@ -4,16 +4,15 @@
 import json
 from pathlib import Path
 import re
-import shlex
 import sys
+
+from shell_commands import commands, without_comments
 
 
 ATTRIBUTION = re.compile(r"Generated with \[?Claude Code|claude\.com/claude-code", re.IGNORECASE)
 PULLS_ENDPOINT = re.compile(r"/?repos/[^/]+/[^/]+/pulls(?:/(\d+))?")
 GRAPHQL_PR_MUTATIONS = {"createPullRequest", "updatePullRequest"}
 GRAPHQL_TOKENS = re.compile(r'"""(?:\\.|.)*?"""|"(?:\\.|[^"\\])*"|#[^\r\n]*|\$\w+|\w+|[{}():]', re.DOTALL)
-SEPARATORS = "();&|\n"
-SHELL_COMMENTS = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*"|\\.|(?<![^\s;|&()])#[^\n]*""")
 QUOTED_SUBSTITUTION = re.compile(r'(?:^|[;|&\n])\s*\w+="\$\(([^\n]*)\)"(?=\s*(?:[;|&\n]|$))')
 HEREDOC = re.compile(r"""[ \t]+<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1[ \t]*\n""")
 API_OPTIONS = {
@@ -26,31 +25,6 @@ PR_OPTIONS = {
     "--add-assignee", "--remove-assignee", "--add-label", "--remove-label", "--add-project", "--remove-project",
     "--add-reviewer", "--remove-reviewer", "--milestone", "--repo", "-R",
 }
-
-
-def commands(text):
-    lexer = shlex.shlex(text.replace("\\\n", ""), posix=True, punctuation_chars=SEPARATORS)
-    lexer.whitespace = " \t\r"
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    try:
-        tokens = list(lexer)
-    except ValueError:
-        return
-    command = []
-    for token in tokens:
-        if token and all(character in SEPARATORS for character in token):
-            if command:
-                yield command
-            command = []
-        else:
-            command.append(token)
-    if command:
-        yield command
-
-
-def without_comments(text):
-    return SHELL_COMMENTS.sub(lambda match: "" if match[0].startswith("#") else match[0], text)
 
 
 def command_bodies(text):
