@@ -1,6 +1,6 @@
 interface:
   display_name: "학습 코치"
-  short_description: "한 문제씩 내고 오답을 평가 순서로 되짚게 하며, 개념별 상태와 재시험 큐를 볼트에 남깁니다"
-  default_prompt: "$study-coach로 SQLD를 cram 모드 40분으로 공부하자. 재시험할 개념부터 내줘."
+  short_description: "강의를 함께 읽고 핵심을 점검하며 개념 노트를 지속적으로 정리합니다"
+  default_prompt: "$study-coach로 이 강의를 함께 읽고, 이해한 개념을 노트로 정리하면서 공부하자."
 policy:
   allow_implicit_invocation: false
