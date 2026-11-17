@@ -24,6 +24,14 @@ class WritingReviewTests(unittest.TestCase):
             self.assertIn("미완성 설계 회고", prompt)
             self.assertIn(writing.STANDARDS.read_text(), prompt)
             self.assertEqual(draft.read_text(), original)
+            # 긴 자료는 태그로 감싸 앞에 두고, 리뷰 지시는 자료 뒤에 둔다
+            draft_block = prompt[prompt.index("<draft"):prompt.index("</draft>")]
+            self.assertIn(original, draft_block)
+            context_block = prompt[prompt.index("<context>"):prompt.index("</context>")]
+            self.assertIn("미완성 설계 회고", context_block)
+            standards_block = prompt[prompt.index("<review_standards>"):prompt.index("</review_standards>")]
+            self.assertIn(writing.STANDARDS.read_text(), standards_block)
+            self.assertGreater(prompt.index("독립 글 리뷰어"), prompt.index("</draft>"))
 
     def test_review_failure_is_not_reported_as_success(self):
         with tempfile.TemporaryDirectory() as tmp:

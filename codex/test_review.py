@@ -40,6 +40,14 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("untracked", captured["prompt"])
         self.assertIn("기존 동작을 유지한다", captured["prompt"])
         self.assertIn(review.STANDARDS.read_text(), captured["prompt"])
+        # 요청과 기준은 태그로 감싸 앞에 두고, 리뷰 지시는 그 뒤에 둔다
+        prompt = captured["prompt"]
+        request_block = prompt[prompt.index("<request>"):prompt.index("</request>")]
+        self.assertIn("기존 동작을 유지한다", request_block)
+        standards_block = prompt[prompt.index("<review_standards>"):prompt.index("</review_standards>")]
+        self.assertIn(review.STANDARDS.read_text(), standards_block)
+        self.assertGreater(prompt.index("코드 리뷰어"), prompt.index("</review_standards>"))
+        self.assertGreater(prompt.index("검토 범위: staged·unstaged·untracked"), prompt.index("</review_standards>"))
 
     def test_base_ref_is_resolved_to_commit_before_building_prompt(self):
         real_run = subprocess.run
