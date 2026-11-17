@@ -3,7 +3,7 @@
 
 AGENTS.md는 코드를 바꾼 작업의 최종 보고 전에 work-reviewer를 부르게 하지만, 문장만으로는
 코드를 고친 세션의 약 3분의 1에서 빠졌다. 이 hook은 사람이 보낸 마지막 메시지 뒤로 프로젝트 안의
-코드 파일을 Edit·Write·MultiEdit·NotebookEdit으로 고쳤는데, 그 첫 수정 뒤에 부른 work-reviewer·code-reviewer 가운데
+코드 파일을 Edit·Write·MultiEdit·NotebookEdit으로 고쳤거나 implementer 서브에이전트에 구현을 맡겼는데, 그 첫 수정이나 위임 뒤에 부른 work-reviewer·code-reviewer 가운데
 결과가 돌아왔거나 아직 돌고 있는 것이 없으면 막고 이유를 돌려준다. AGENTS.md가 결과 없이 끝난 리뷰를 하지 않은 것으로
 보기 때문에, 오류로 끝난 호출, 결과 레코드가 없는 호출, 백그라운드로 돌다 failed·killed·stopped로 끝난 호출은 세지 않는다.
 백그라운드 리뷰가 아직 돌고 있으면 막지 않는다. 끝나면 하네스가 Claude를 다시 깨우고, 그 뒤의 Stop에서 다시 본다.
@@ -19,13 +19,15 @@ import sys
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 REVIEWERS = {"work-reviewer", "code-reviewer"}
+# 구현을 맡는 서브에이전트. 그 수정은 서브에이전트 로그에만 남으므로 맡긴 호출을 코드 수정으로 본다.
+IMPLEMENTER = "implementer"
 CODE_SUFFIXES = (".py", ".java", ".kt", ".kts", ".gradle", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
                  ".go", ".rs", ".sql", ".swift", ".rb", ".cs", ".c", ".cc", ".cpp", ".h", ".vue",
                  ".svelte", ".sh", ".ipynb")
 # 백그라운드 서브에이전트가 끝나면 하네스가 넣는 알림 하나에서 호출 id와 상태를 읽는다.
 NOTIFICATION = re.compile(r"<tool-use-id>([\w-]+)</tool-use-id>.*?<status>(\w+)</status>", re.DOTALL)
 REASON = (
-    "이번 턴에 코드 파일을 고쳤는데 그 뒤로 work-reviewer나 code-reviewer의 리뷰 결과를 받지 않았다 "
+    "이번 턴에 코드 파일을 고쳤거나 implementer에 구현을 맡겼는데 그 뒤로 work-reviewer나 code-reviewer의 리뷰 결과를 받지 않았다 "
     "(부르지 않았거나, 부른 리뷰가 결과 없이 오류·중단으로 끝났다). "
     "이 응답이 작업의 최종 보고라면 AGENTS.md대로 리뷰어를 부르고 확인된 지적을 반영한 뒤 보고한다. "
     "작업 중간 보고이거나, 사용자가 리뷰를 빼라고 했거나, 리뷰가 필요 없는 변경이면 그 이유를 한 줄 밝히고 그대로 마친다."
@@ -101,6 +103,8 @@ def needs_review(records, project):
             inputs = use.get("input") if isinstance(use.get("input"), dict) else {}
             if use.get("name") in EDIT_TOOLS and is_project_code(
                     inputs.get("file_path") or inputs.get("notebook_path"), project):
+                edited = True
+            elif use.get("name") == "Agent" and inputs.get("subagent_type") == IMPLEMENTER:
                 edited = True
             elif (edited and use.get("name") == "Agent" and inputs.get("subagent_type") in REVIEWERS
                   and isinstance(use.get("id"), str)):

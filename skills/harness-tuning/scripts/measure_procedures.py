@@ -93,22 +93,30 @@ def measure_claude(root, since, exclude):
                         skills[tool_input["skill"]].add(transcript.stem)
                     for name in SKILL_READ.findall(json.dumps(tool_input)):
                         skills[name].add(transcript.stem)
+    # fork·resume한 세션에는 서브에이전트 로그가 같은 파일 이름으로, meta 없이 복사된다. worktree에서 이어 가면 다른 프로젝트 폴더에 남는다.
+    # 종류는 같은 이름의 meta에서 찾고, 호출과 실행은 이름마다 한 번만 센다.
+    kinds = {}
+    for project in claude_projects(root, exclude):
+        for meta in project.glob("*/subagents/*.meta.json"):
+            try:
+                kind = json.loads(meta.read_text(encoding="utf-8")).get("agentType")
+            except (OSError, json.JSONDecodeError):
+                continue
+            if kind:
+                kinds[meta.name.removesuffix(".meta.json")] = kind
+    counted = defaultdict(set)
+    for project in claude_projects(root, exclude):
         for log in project.glob("*/subagents/*.jsonl"):
             if not recent(log, since):
                 continue
-            meta = log.with_suffix(".meta.json")
-            try:
-                kind = json.loads(meta.read_text(encoding="utf-8")).get("agentType") or "?"
-            except (OSError, json.JSONDecodeError):
-                kind = "?"
-            counted = set()
+            kind = kinds.get(log.stem, "?")
             for record in records(log, since):
                 message = record.get("message") or {}
                 usage = message.get("usage")
-                if isinstance(usage, dict) and message.get("id") not in counted:
+                if isinstance(usage, dict) and message.get("id") not in counted[log.stem]:
                     # 기간 안에 호출이 하나도 없는 로그는 실행으로 세지 않는다.
-                    agents[kind]["runs"] += not counted
-                    counted.add(message.get("id"))
+                    agents[kind]["runs"] += not counted[log.stem]
+                    counted[log.stem].add(message.get("id"))
                     agents[kind]["output"] += usage.get("output_tokens") or 0
                     agents[kind]["context"] += context_tokens(usage)
     return main, agents, blocks, skills
