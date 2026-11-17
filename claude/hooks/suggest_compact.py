@@ -68,8 +68,9 @@ def main():
     if bucket == -1:
         return
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": (
-        "현재 대화 컨텍스트가 약 {}k 토큰이다. 이 요청이 앞의 작업과 무관하면 새 세션이나 /clear를, "
-        "같은 작업의 단계가 끝난 경계라면 남길 내용을 지정한 /compact를 사용자에게 한 줄로 제안한다. "
+        "현재 대화 컨텍스트가 약 {}k 토큰이다. 이 요청이 앞의 작업과 무관하면 새 세션이나 /clear를 사용자에게 한 줄로 제안한다. "
+        "같은 작업의 단계가 끝난 경계라면 `/compact <요약에 살릴 것>` 한 줄을 사용자가 그대로 붙여 넣게 코드 블록으로 준다. "
+        "살릴 것에는 공통 요약 지침에 없는 이 작업만의 것(예: 고치던 버그의 재현 조건과 시도한 방법, 정한 설계와 남은 단계)을 적는다. "
         "작업 중간이면 제안하지 않는다.").format(tokens // 1000)}}, ensure_ascii=False))
 
 

@@ -18,6 +18,9 @@
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/suggest_compact.py\" || exit 0", "timeout": 5 }] }
     ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/require_review.py\" || exit 0", "timeout": 10 }] }
+    ],
     "PreCompact": [
       { "hooks": [{ "type": "command", "command": "cat \"$HOME/source/agent-harness/claude/hooks/compact_instructions.md\" || exit 0", "timeout": 5 }] }
     ]

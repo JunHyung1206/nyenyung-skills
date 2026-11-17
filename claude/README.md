@@ -15,7 +15,8 @@ iTerm2 같은 도구는 로컬 `settings.json`을 다시 쓰면서 기기별 훅
 - `hooks.PreCompact`는 [`hooks/compact_instructions.md`](hooks/compact_instructions.md)를 요약 지시로 넘긴다. 압축한 뒤에도 사용자 요청·교정·결정 원문, 진행 단계, 검증 여부, 수정한 파일 경로가 남도록 한다.
 - `hooks.SessionStart`는 [`hooks/load_knowledge.py`](hooks/load_knowledge.py)로 프로젝트 기록과 세션 transcript 경로를 불러온다. `pitfalls.md`의 교정은 상황과 할 일을 한 줄로 줄이고, `decisions.md`의 결정은 앞부분을 요약으로 쓴다. 항목당 약 110자, 전체 4,500자 안에서 교정을 2,500자까지 먼저 싣고 남은 자리에 최근 결정부터 싣는다. 빠진 항목 수와 원본 경로도 알려 주므로 해당 작업을 할 때 전문을 읽을 수 있다. 작업을 마치면 `distiller`가 기록을 갱신한다.
 - `hooks.PreToolUse`는 Bash 명령 실행 전 [`hooks/block_pr_attribution.py`](hooks/block_pr_attribution.py)를 호출한다. `gh pr create/edit` 또는 `gh api`로 PR을 만들거나 수정할 때 본문에 “Generated with Claude Code”가 있으면 종료 코드 `2`로 막는다. 직접 지정한 본문, `--body-file`, `-F body=@파일`, `--input`의 PR 본문을 확인한다.
-- `hooks.UserPromptSubmit`은 [`hooks/suggest_compact.py`](hooks/suggest_compact.py)로 transcript의 마지막 `usage`를 읽는다. 200k 토큰을 넘으면 이후 100k 간격으로 Claude가 다음 작업 경계에서 `/compact`나 새 세션을 제안하도록 알린다. transcript 형식은 문서화돼 있지 않아 읽을 수 없는 경우에는 알림을 생략한다.
+- `hooks.UserPromptSubmit`은 [`hooks/suggest_compact.py`](hooks/suggest_compact.py)로 transcript의 마지막 `usage`를 읽는다. 200k 토큰을 넘으면 이후 100k 간격으로 Claude가 다음 작업 경계에서 `/compact`나 새 세션을 제안하도록 알린다. Claude는 `/compact`를 직접 실행할 수 없어서, 이 작업에서 요약에 살릴 것(재현 조건, 시도한 방법, 남은 단계 등)을 적은 `/compact <살릴 것>` 한 줄을 사용자가 붙여 넣게 준다. 공통으로 남길 것은 `PreCompact` 지침이 맡으므로 `CLAUDE.md`에 `# Compact instructions`를 따로 두지 않는다. transcript 형식은 문서화돼 있지 않아 읽을 수 없는 경우에는 알림을 생략한다.
+- `hooks.Stop`은 [`hooks/require_review.py`](hooks/require_review.py)로 transcript를 읽는다. 사람이 보낸 마지막 메시지 뒤로 프로젝트(`cwd`) 안의 코드 파일을 Edit·Write·MultiEdit·NotebookEdit으로 고쳤는데 그 첫 수정 뒤에 `work-reviewer`나 `code-reviewer` 호출이 없으면 Stop을 한 번 막는다. Claude는 최종 보고라면 리뷰어를 부르고, 작업 중간이거나 리뷰가 필요 없으면 이유를 한 줄 밝히고 마친다. `stop_hook_active`이면 다시 막지 않고, Bash로 고친 파일은 보지 않는다.
 
 ## 예전 Claude 설정 링크 복구
 
