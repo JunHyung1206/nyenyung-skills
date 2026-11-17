@@ -1,116 +1,36 @@
 # agent-harness
 
-Codex와 Claude Code가 함께 쓰는 개인 하네스(지침, 스킬, 설정)의 원본 저장소다. 각 도구의 설정 폴더에는 이 저장소를 가리키는 심볼릭 링크를 걸고, 기기마다 내용이 달라지는 Claude `settings.json`만 로컬 파일로 둔다.
+Codex와 Claude Code에서 쓰는 개인 하네스다. 공통 지침은 `AGENTS.md`, 스킬은 `skills/`에서 수정한다. 설치하면 두 도구가 심볼릭 링크를 통해 이 저장소의 파일을 읽는다.
 
 ## 설치
 
-```bash
-git clone https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harness && ~/source/agent-harness/install.sh
-```
-
-저장소가 비공개라 GitHub 인증이 된 기기에서 실행한다. `curl ... | bash`는 인증 없이 `raw.githubusercontent.com`에 요청해 404를 받으므로 쓸 수 없다.
-
-`install.sh`는 다음 순서로 실행된다. 이미 받은 저장소에서 `./install.sh`로 다시 실행해도 된다.
-
-1. 저장소를 `~/source/agent-harness`에 clone한다. 이미 있으면 `git pull --ff-only`로 갱신한다.
-2. `./link.sh`로 아래 구성 표의 링크를 걸고 전역 git `core.hooksPath`를 설정한다.
-   - 링크 위치에 파일이 이미 있으면, 저장소와 내용이 같을 때만 `~/.agent-harness-backup/`으로 옮기고 링크로 바꾼다. 내용이 다르면 덮어쓰지 않고 건너뛴다.
-   - `core.hooksPath`가 다른 경로로 설정돼 있으면 바꾸지 않고 건너뛴다.
-3. `claude/settings.harness.json`의 값을 로컬 `~/.claude/settings.json`에 합친다.
-
-## 구성
-
-| 저장소 경로 | 연결 위치 | 비고 |
-|---|---|---|
-| `AGENTS.md` | `~/.codex/AGENTS.md` | Codex와 Claude가 함께 쓰는 지침. Claude는 `claude/CLAUDE.md`에서 불러온다 |
-| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude가 `AGENTS.md`를 불러오는 진입점 |
-| `skills/<name>/` | `~/.codex/skills/<name>`, `~/.claude/skills/<name>` | 폴더 이름은 `SKILL.md`의 `name`과 같게 둔다 |
-| `claude/agents/<name>.md` | `~/.claude/agents/<name>.md` | Claude 서브에이전트(`work-reviewer`, `code-reviewer`, `ui-reviewer`, `distiller`). 도구가 설치한 에이전트와 섞이지 않게 파일 단위로 링크한다 |
-| `codex/rules/` | `~/.codex/rules` | Codex는 링크된 rules 파일을 무시하므로 폴더째 링크한다 |
-| `git-hooks/` | 전역 git `core.hooksPath` | `commit-msg`에서 Claude·Codex 공동 작성자 줄을 지우고, 저장소의 같은 이름 훅을 이어서 실행한다 |
-| `claude/settings.harness.json` | `~/.claude/settings.json`에 병합 | 링크하지 않는다 |
-
-- 스킬이나 에이전트를 추가하거나 지운 뒤에는 `./link.sh`를 다시 실행한다. 지운 스킬·에이전트를 가리키던 링크도 이때 지운다.
-- `CODEX_HOME`이나 `CLAUDE_CONFIG_DIR`이 설정돼 있으면 `~/.codex`·`~/.claude` 대신 그 경로에 연결한다.
-- `claude/CLAUDE.md`는 `@../AGENTS.md`로 저장소의 `AGENTS.md`를 불러온다. Claude는 이 경로를 링크 위치(`~/.claude`)가 아니라 링크가 가리키는 실제 파일 위치를 기준으로 찾는다. `@` 경로 안의 환경 변수는 풀지 않는다.
-- `~/.codex/skills/.system`, Claude의 `synced` 스킬, `~/.claude/agents`의 다른 에이전트는 각 도구가 설치·관리하므로 이 저장소에 두지 않는다.
-- 외부 `impeccable` 스킬(`~/.agents/skills/impeccable`)은 `frontend`와 맡는 요청이 겹쳐 잘못 호출되므로 `~/.claude/skills`에 링크하지 않는다. 다시 쓰려면 `ln -s ../../.agents/skills/impeccable ~/.claude/skills/impeccable`로 링크한다.
-
-## Claude settings.json
-
-`~/.claude/settings.json`은 저장소에 링크하지 않고 기기마다 일반 파일로 둔다. iTerm2 같은 도구가 이 파일을 통째로 다시 쓰면서 기기 전용 훅을 넣기 때문이다. 하네스에 필요한 값은 `claude/settings.harness.json`에 두고 `install.sh`가 로컬 파일에 합친다.
-
-- `permissions.ask`: `git push`는 매번 확인을 받는다.
-- `attribution.commit`: 커밋에 Claude 공동 작성자 줄을 넣지 않는다.
-- `pluginConfigs`: `CLAUDE.md`와 함께 `AGENTS.md`도 지침 파일로 읽는다.
-- `deniedMcpServers`: claude.ai Google Drive 커넥터를 막는다.
-- `autoCompactWindow`: 대화 컨텍스트가 300k 토큰에 닿으면 자동 압축한다. 기본값(1M 창에서 약 967k)에서는 매 호출이 긴 대화 전체를 다시 읽는다. 데스크톱 앱 세션에도 적용되는지는 `measure_procedures.py`의 자동 압축 직전 크기로 확인한다.
-- `hooks.PreCompact`: `claude/hooks/compact_instructions.md`를 압축 요약 지시로 넘겨, 사용자 요청·교정·결정 원문과 진행 단계, 검증 여부, 바꾼 파일 경로가 요약에 남게 한다.
-- `hooks.SessionStart`: `claude/hooks/load_knowledge.py`가 현재 프로젝트의 `project-context` knowledge 기록(`pitfalls.md`, `decisions.md`)과 세션 transcript 경로를 컨텍스트에 넣는다. 세션 시작 컨텍스트를 줄이려고 항목 전문 대신 한 줄 요약(교정은 상황과 할 일, 결정은 앞부분, 약 110자)을 4,500자 안에 싣는다. 교정을 먼저(2,500자까지), 남은 자리에 결정을 최근 항목부터 싣고 빠진 항목 수와 파일 경로를 알린다. 전문은 그 영역을 다룰 때 파일에서 읽는다. 기록은 작업 마무리의 정리 단계에서 `distiller` 서브에이전트가 갱신한다.
-- `hooks.PreToolUse`(Bash): `claude/hooks/block_pr_attribution.py`가 `gh pr create/edit`의 본문(명령 문자열과 `--body-file` 파일)에 "Generated with Claude Code" 문구가 있으면 exit 2로 막아 Claude가 문구를 빼고 다시 실행하게 한다.
-- `hooks.UserPromptSubmit`: `claude/hooks/suggest_compact.py`가 transcript의 마지막 usage로 대화 컨텍스트 크기를 재고, 200k 토큰을 넘으면 그 뒤 100k마다 한 번씩 Claude에게 작업 경계에서 `/compact`나 새 세션을 제안하라고 알린다. 자동 압축에 닿기 전에 작업 경계에서 끊을 시점을 잡기 위한 것이다. transcript 형식은 문서화되지 않아, 읽지 못하면 알리지 않는다.
-
-합칠 때 객체는 키마다 합치고, 배열은 기존 항목을 두고 빠진 항목만 더한다. 그 밖의 값이 다르면 하네스 값으로 바꾼다. 하네스에 없는 키는 건드리지 않으므로, `settings.harness.json`에서 값을 지워도 로컬 파일에는 그 값이 남는다.
-
-예전 설치에서는 `~/.claude/settings.json`이 저장소의 `claude/settings.json`을 가리키는 링크였다. 이런 기기에서 `git pull`을 먼저 하면 원본 파일이 지워져 링크가 끊긴다. 그 기기의 저장소에는 아직 `install.sh`도 없으므로, 새 `install.sh`를 받아 pull 대신 실행한다.
+GitHub에서 이 비공개 저장소를 읽을 수 있도록 인증하고 `git`, `bash`, `python3`를 준비한다. Claude 훅이 실행 파일을 찾는 경로는 `~/source/agent-harness`다.
 
 ```bash
-git -C ~/source/agent-harness fetch && git -C ~/source/agent-harness show origin/main:install.sh | bash
+git clone --branch main https://github.com/JunHyung1206/agent-harness.git ~/source/agent-harness
+cd ~/source/agent-harness
+./install.sh
+./link.sh --check
 ```
 
-`install.sh`는 링크를 일반 파일로 바꾼 뒤 pull한다. 이미 pull해서 링크가 끊겼다면 끊긴 링크를 지우고 하네스 값만으로 파일을 새로 만든다.
+`install.sh`는 현재 브랜치에서 `git pull --ff-only`를 실행한 뒤 링크를 만들고, 전역 Git 훅 경로(`core.hooksPath`)를 설정하고, 기기의 Claude `settings.json`에 공통 설정을 합친다. 기존 파일의 내용이나 전역 훅 경로가 다르면 해당 항목을 보존하고, 무엇을 건너뛰었는지 출력한 뒤 종료 코드 `1`을 반환한다.
 
-## 도구가 바꾼 파일 확인
+## 설치 후 수정과 업데이트
 
-- `./link.sh --check`는 아무것도 바꾸지 않고 연결 상태만 확인한다. 도구가 설정 파일을 새로 쓰면서 링크를 일반 파일로 바꿀 수 있으므로, 링크가 끊기거나 일반 파일로 바뀐 곳을 찾을 때 쓴다.
-- Codex에서 명령을 "항상 허용"하면 링크된 `codex/rules/default.rules`에 줄이 추가되어 저장소 파일이 바뀐다. 커밋 전에 `git diff`로 확인한다.
+- 이미 연결된 스킬의 문구는 `skills/<name>/SKILL.md`에서 수정한다. 설치된 링크가 그 파일을 가리킨다.
+- 스킬이나 Claude 서브에이전트를 추가·삭제했거나 링크가 끊겼다면 설치 경로에서 `./link.sh`를 실행한다. 연결 상태만 확인하려면 `./link.sh --check`를 실행한다.
+- 다른 기기에 최신 하네스를 적용하거나 공통 Claude 설정을 반영하려면 설치 경로의 `main`에서 `./install.sh`를 실행한다. 설정을 바꿨다면 기기의 `settings.json`도 확인한다. [Claude 설정 병합과 복구](claude/README.md)
 
-## 행동 평가
+Codex에서 명령을 항상 허용하면 `codex/rules/default.rules`가 바뀔 수 있다. 커밋 전에 `git diff`에서 확인한다.
 
-`evals/`는 지침과 스킬이 의도대로 동작하는지 Claude Code로 확인한다. 지침이나 스킬 설명을 고친 뒤, 또는 모델이 바뀐 뒤에 실행한다.
+## 브랜치와 PR
 
-### 실행
+설치 경로는 `main`에 둔다. 지침·스킬의 판단 기준이나 훅·설치 동작을 바꿀 때는 별도 worktree의 작업 브랜치에서 수정한 뒤 `main`으로 PR을 연다. 브랜치 이름은 `feat/<주제>`, `fix/<주제>`, `refactor/<주제>`, `docs/<주제>`처럼 짓는다. 오탈자나 링크 수정은 `main`에 직접 커밋해도 된다.
 
-```bash
-python3 evals/run.py                            # 모든 케이스를 3번씩
-python3 evals/run.py -c hypothesis-review -n 1  # 한 케이스만 한 번
-```
+PR에는 변경한 계기, 선택한 규칙과 적용 범위, 검증 결과를 적는다. 작성에 관여하지 않은 리뷰어가 결정과 근거를 검토하고, 병합은 저장소 소유자가 결정한다. 에이전트의 원격 push는 해당 작업에 대한 사용자 승인을 먼저 받는다. [PR 양식](.github/pull_request_template.md)
 
-- `cases.json`의 요청을 케이스의 `fixture` 폴더(`evals/` 기준 경로) 복사본에서 `claude -p`로 실행한다. 지정하지 않으면 `evals/fixture/`(예약 서비스)를, 글쓰기 케이스는 `evals/fixtures/shop-backend/`(문서 초안)를, 화면 케이스는 `evals/fixtures/shop-admin/`(관리자 화면)을, 원천 데이터 매칭 케이스는 `evals/fixtures/partner-sync/`(제휴사 테마 데이터)를 쓴다. Claude Code 세션 안에서도 실행할 수 있다.
-- 현재 `~/.claude` 설정을 그대로 쓰므로 `./link.sh --check`가 통과한 상태에서 돌린다. 정리 단계가 쓰는 `project-context` 기록은 실행마다 임시 `CODEX_HOME`에 쓰여 실제 기록에 섞이지 않는다.
-- 정리 단계에는 경로 도우미 실행과 임시 기록 폴더 접근을 추가로 허용한다. 실행이 끝나면 `pitfalls.md`·`decisions.md`를 `<케이스>-<회차>.knowledge.json`에 보존해 실제 저장 내용을 판정한다.
-- 실행 전에 케이스별 결과를 먼저 예측해 둔다. 예측과 다른 결과가 지침을 아직 이해하지 못한 부분이다.
+## 상세 문서
 
-### 결과 판정
-
-- 결과는 `evals/results/<시각>/summary.md`에 모인다. 코드를 바꾼 실행은 같은 폴더의 `<케이스>-<회차>.diff`에 변경 내용을 남긴다.
-- 스킬 호출 여부(`skills`), 서브에이전트 호출 여부(`agents`, Agent 도구의 `subagent_type`), 기록 파일과 필수 문구(`knowledge`), 응답 언어(한국어)는 자동으로 판정한다. 호출만 하고 기록이 없으면 통과하지 않는다. 응답 내용은 케이스의 통과 기준과 실패 신호를 보고 직접 판정한다.
-- 사용 한도 초과·시간 초과·비정상 종료·최종 응답 누락은 실행 오류로 처리하고 `<케이스>-<회차>.error.txt`에 남긴다. `run.py`는 실행 오류나 자동 판정 실패가 있으면 종료 코드 `1`을 반환한다.
-- 평가 세션에서는 `gradle test` 같은 Bash 명령이 승인 대기로 거부된다. 구현 케이스의 테스트는 작성 여부만 보고 실행 결과로 판정하지 않는다.
-
-### 케이스 작성
-
-행동마다 그 규칙이 적용돼야 하는 요청과 적용되면 안 되는 대조군 요청을 함께 둔다. 한쪽만 고치면 다른 쪽이 깨질 수 있다.
-
-## 구현과 리뷰
-
-구현자는 상세 코딩 기준을 읽지 않고 구현한다. 리뷰어가 교정하면 메인 Claude가 고친다. 정확성 지적(잘못된 동작·데이터·실패 처리)을 고쳤을 때만 같은 리뷰를 다시 받고, 테스트·구조·문구만 고쳤으면 다시 받지 않는다. 같은 리뷰는 두 번에서 멈추고(같은 리뷰어에게 이어 보낸 메시지도 한 번으로 센다) 남은 지적을 보고한다. 사용자 목표 밖의 지적은 고치지 않고 보고한다.
-
-| 리뷰어 | 보는 것 | 부르는 때 |
-|---|---|---|
-| `work-reviewer` (Claude 직접) | transcript에서 읽은 사용자 원문 목표 대비 했음·안 함·목표 밖, 다음 단계가 목표에 맞는지, 영향 받는 모듈 전체 구조(깊은 모듈·SRP·OCP·중복)와 테스트 깊이, 결함 주입 제안 | 다단계 목표의 계획 직후와 최종 보고 전(중간 단계마다 부르지 않는다). 그 밖에 코드를 바꾼 작업은 최종 보고 전 |
-| `code-reviewer` (Claude 직접) | 이번 diff의 정확성·테스트 깊이·위험 경로 | 데이터 정합성·트랜잭션·동시성·권한·결제 변경, 기존 공개 API·스키마 변경 뒤 |
-
-- 두 리뷰어는 정의 파일에서 `effort: medium`으로 고정한다. 모델은 메인을 따른다.
-- 상세 기준은 저장소 루트의 `review-standards.md`에만 둔다. Claude 두 리뷰어와 Codex 리뷰(`codex/review.py`)가 이 파일을 읽고, 구현 중에는 읽지 않는다. 코딩 기준은 전역 Codex 설정으로 옮기지 않아 일반 구현 대화에 주입되지 않게 한다.
-- `work-reviewer`는 transcript 경로, 저장소 경로, 작업 시작 기준 ref, 메인이 하려는 다음 단계를 받는다. 메인의 요약이 아니라 transcript의 사용자 메시지를 목표로 삼고, 인용한 원문 목표를 결과에 돌려준다.
-- `code-reviewer`는 사용자 원문 목표(요약 없이 인용)와 이번 단계의 동작·범위·완료 기준, 기준 ref 또는 미커밋 여부를 받는다. 원문 목표가 빠지면 리뷰하지 않는다. 구현자와 별도 맥락에서 읽기 전용으로 diff를 리뷰한다.
-- `code-reviewer`도 테스트 깊이를 독립적으로 검토한다. 테스트 깊이와 결함 주입 제안 기준은 `review-standards.md`의 "깊은 테스트와 가짜 red" 절을, 지적을 고치는 순서는 `AGENTS.md`를, 제안된 결함의 실행·원복·판정은 `fault-injection` 스킬을 따른다. 결과 없이 중단된 리뷰는 다음 단계 전에 다시 실행한다.
-
-## 글 작성과 Codex 검수
-
-경험 글은 `experience-writing`, 학습 노트는 `note`가 작성과 미완성 내용 보충을 맡는다. 사용자의 생각·경험은 근거가 있을 때만 보충한다. 별도 `writing-reviewer`가 `writing-tone` 기준으로 내용·저자의 판단·읽는 흐름·산문·반복·핵심·시각자료를 검수하고, 작성자가 확인된 문제를 수정해 수정본까지 같은 요청에서 완성한다. 리뷰 지적만 보고하고 멈추지 않는다. 검수만 요청한 글은 바꾸지 않는다.
-
-처음 읽는 독자 기준의 동료검토(낯설게 읽기)는 `fresh-read-review`가 맡는다. 코드·원자료를 알고 있어도 그것으로 글의 빈칸을 메우지 않으며, 내용 분석·구조 파악·문서 개요 확인 순서로 읽은 뒤 내용·구성·문장·어휘·가독성·시각자료·출처 기준으로 지적한다. 다시 쓰기는 검토 결과를 입력으로 `experience-writing`이나 `writing-tone`이 이어받는다.
-
-Claude에서는 `writing-reviewer`가 `python3 ~/source/agent-harness/codex/review_writing.py --draft <초안 파일> --context <글 유형·독자·목적·원자료>`를 호출한다. Codex에서는 별도 맥락의 리뷰어가 같은 기준을 적용한다. 상세 검수 기준은 작성 전에 주입하지 않는다. 에이전트 추가 후 `./link.sh`로 설치한다.
+- [Claude 설정과 훅](claude/README.md)
+- [행동 평가 실행과 결과 판정](evals/README.md)
+- [작업과 리뷰 절차](AGENTS.md) · [코드 리뷰 기준](review-standards.md) · [글 검수 절차](claude/agents/writing-reviewer.md)
