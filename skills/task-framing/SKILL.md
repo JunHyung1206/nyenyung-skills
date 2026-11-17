@@ -42,4 +42,4 @@ Open with the goal restated in one sentence, then only the sections that have co
 4. **Decisions and assumptions.** Each consequential choice with its reason, including forks settled by an experiment.
 5. **Open items.** Follow-ups and anything you did not act on.
 
-Every claim carries its evidence or a label (checked, inferred, or guess) in the same sentence. Never hand the user a check you could have run. Keep it short: a small change gets a few lines, not five headed sections.
+When the report mixes checked claims with inferred or guessed ones, mark each inferred or guessed claim as such in the same sentence; checked claims need no label. Never hand the user a check you could have run. Keep it short: a small change gets a few lines, not five headed sections.
