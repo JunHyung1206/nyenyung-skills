@@ -33,8 +33,6 @@ Maintain, outside the repository, the minimum context the next worker needs to c
 
 Write so that the current state and next action can be found first, followed by decision reasons and verification evidence. Do not pack independent results, conditions, or exceptions into one item. Write decisions and reasons as connected sentences, and number only an actual order of execution. Use one term per concept, and name the thing to resume instead of vague words such as `이것` or `관련 처리`.
 
-Before saving, check that a worker reading it for the first time can tell what to continue and where, then refine the sentences and notation. Compare against the original to confirm that trimming did not drop failure conditions, verification limits, or important decision evidence.
-
 ## Evidence and protection boundaries
 
 - Briefly record the method, result, and limits of checks actually run, and the relevant code baseline. Include the execution location, environment, time, and uncommitted changes as far as needed to interpret or reproduce the result. A digest or separate evidence file is not a default requirement.
