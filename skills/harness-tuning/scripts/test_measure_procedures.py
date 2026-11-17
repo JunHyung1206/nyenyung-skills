@@ -50,6 +50,25 @@ class MeasureTest(unittest.TestCase):
         everything = measure_claude(projects, 0, "")[0]
         self.assertEqual(everything["output"], 112)
 
+    def test_subagent_log_copied_by_fork_or_resume_counts_once_under_its_original_kind(self):
+        projects = self.root / "projects"
+        original = projects / "-Users-me-shop" / "a" / "subagents"
+        write(original / "agent-1.jsonl", reply("s1", 3), reply("s2", 4))
+        (original / "agent-1.meta.json").write_text('{"agentType": "work-reviewer"}')
+        # fork·resume한 세션에는 같은 이름의 로그가 meta 없이 복사되고, 이어서 실행한 호출이 덧붙는다.
+        write(projects / "-Users-me-shop" / "0-fork" / "subagents" / "agent-1.jsonl",
+              reply("s1", 3), reply("s2", 4), reply("s3", 5))
+        write(projects / "-Users-me-shop" / "a" / "subagents" / "agent-2.jsonl", reply("s4", 1))
+        # worktree에서 이어 간 세션은 다른 프로젝트 폴더에 사본을 남긴다.
+        write(projects / "-Users-me-shop--claude-worktrees-x" / "w" / "subagents" / "agent-1.jsonl",
+              reply("s1", 3), reply("s2", 4), reply("s5", 6))
+
+        agents = measure_claude(projects, 0, "")[1]
+
+        self.assertEqual({kind: dict(row) for kind, row in agents.items()},
+                         {"work-reviewer": {"runs": 1, "output": 18, "context": 40},
+                          "?": {"runs": 1, "output": 1, "context": 10}})
+
     def test_sessions_report_context_growth_and_how_the_user_steered(self):
         tool_ids = itertools.count()
 
