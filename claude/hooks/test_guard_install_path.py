@@ -70,6 +70,11 @@ class GuardInstallPathTests(unittest.TestCase):
                 self.assertBlocked(self.run_hook({"command": command}))
         self.assertEqual(self.run_hook({"command": f"(cd {self.worktree} && git switch -c feat/x)"}).returncode, 0)
 
+    def test_reads_past_shell_comments(self):
+        self.assertBlocked(self.run_hook({"command": "# Don't edit here\ngit switch feat/x"}))
+        self.assertEqual(self.run_hook({"command": "git switch main # 복귀"}).returncode, 0)
+        self.assertEqual(self.run_hook({"command": "git commit -m 'fix #3' && git switch main"}).returncode, 0)
+
     def test_message_points_to_a_worktree_of_the_install_checkout(self):
         result = self.run_hook({"file_path": str(self.install / "AGENTS.md")}, cwd=self.other)
         self.assertIn(f"git -C {self.install.resolve()} worktree add", result.stderr)

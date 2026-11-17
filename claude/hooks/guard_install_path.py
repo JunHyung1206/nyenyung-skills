@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 import sys
 
-from shell_commands import is_separator, tokens
+from shell_commands import is_separator, tokens, without_comments
 
 MESSAGE = (
     "설치 경로 {install}는 모든 세션이 쓰는 하네스라 main에 두고 고치지 않는다. "
@@ -74,7 +74,7 @@ def blocks_bash(text, cwd, install):
     # A subshell `( ... )` keeps its `cd` to itself, so the directory before `(` comes back after `)`.
     outer = []
     command = []
-    for token in tokens(text) + [";"]:
+    for token in tokens(without_comments(text)) + [";"]:
         if not is_separator(token):
             command.append(token)
             continue

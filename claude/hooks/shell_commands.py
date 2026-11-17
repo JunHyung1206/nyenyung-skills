@@ -1,8 +1,15 @@
 """Split a Bash command line into simple commands for the PreToolUse hooks."""
 
+import re
 import shlex
 
 SEPARATORS = "();&|\n"
+SHELL_COMMENTS = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*"|\\.|(?<![^\s;|&()])#[^\n]*""")
+
+
+def without_comments(text):
+    """Drop `# ...` comments while keeping quoted strings and escaped characters as they are."""
+    return SHELL_COMMENTS.sub(lambda match: "" if match[0].startswith("#") else match[0], text)
 
 
 def tokens(text):
