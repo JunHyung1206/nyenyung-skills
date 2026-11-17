@@ -11,6 +11,10 @@ from unittest.mock import patch
 import run
 
 
+def init_event(*skills, agents=()):
+    return json.dumps({"type": "system", "subtype": "init", "model": "test", "skills": list(skills), "agents": list(agents)})
+
+
 def result_event(**changes):
     return json.dumps({"type": "result", "subtype": "success", "is_error": False,
                        "result": "작업을 마쳤습니다.", **changes})
@@ -27,7 +31,7 @@ class RunTests(unittest.TestCase):
                 self.assertTrue(run.parse(output)["error"])
 
     def test_tool_calls_are_checked_independently_of_successful_final_text(self):
-        output = json.dumps({"type": "assistant", "message": {"content": [
+        output = init_event("plugin:domain-model", agents=["code-reviewer"]) + "\n" + json.dumps({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "name": "Skill", "input": {"skill": "plugin:domain-model"}},
             {"type": "tool_use", "name": "Agent", "input": {"subagent_type": "code-reviewer"}},
         ]}}) + "\n" + result_event()
@@ -35,6 +39,41 @@ class RunTests(unittest.TestCase):
         self.assertFalse(parsed["error"])
         case = {"skills": {"required": ["domain-model"]}, "agents": {"forbidden": ["code-reviewer"]}}
         self.assertEqual(run.check_skills(case, parsed), ["code-reviewer 호출함"])
+
+    def test_skill_missing_from_the_session_fails_the_run_instead_of_passing_a_forbidden_check(self):
+        case = {"skills": {"required": ["domain-model"], "forbidden": ["complexity-review"]}}
+        loaded = run.parse(init_event("domain-model", "complexity-review") + "\n" + result_event())
+        self.assertEqual(run.check_skills(case, loaded), ["domain-model 호출 안 함"])
+        unloaded = run.parse(init_event("note") + "\n" + result_event())
+        self.assertEqual(run.check_skills(case, unloaded), ["domain-model 세션에 없음", "complexity-review 세션에 없음"])
+        # 서브에이전트도 세션에 실린 목록(init의 agents)으로 같은 확인을 한다.
+        reviewers = {"agents": {"forbidden": ["code-reviewer"]}}
+        self.assertEqual(run.check_skills(reviewers, unloaded), ["code-reviewer 세션에 없음"])
+        self.assertEqual(run.check_skills(reviewers, run.parse(init_event(agents=["code-reviewer"]) + "\n" + result_event())), [])
+
+    def test_runner_fails_when_a_forbidden_target_was_not_loaded_and_rejects_zero_runs(self):
+        case = {"id": "routine", "prompt": "필터 추가", "behavior": "라우팅", "pass": [], "fail": [],
+                "skills": {"forbidden": ["domain-model"]}, "agents": {"forbidden": ["code-reviewer"]}}
+        both = (["domain-model"], ["code-reviewer"])
+        for argv, (skills, agents), expected, missing in (
+                (["-n", "1"], both, 0, None), (["-n", "1"], ([], ["code-reviewer"]), 1, "domain-model"),
+                (["-n", "1"], (["domain-model"], []), 1, "code-reviewer"), (["-n", "0"], both, 2, None)):
+            with self.subTest(argv=argv, skills=skills, agents=agents), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "fixture").mkdir()
+                (root / "cases.json").write_text(json.dumps([case]), encoding="utf-8")
+                output = init_event(*skills, agents=agents) + "\n" + result_event()
+                with patch.object(run, "EVALS", root), patch("sys.argv", ["run.py", *argv]), \
+                        patch.object(run, "run_once", return_value=(output, "", "", {})) as run_once, \
+                        contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    try:
+                        status = run.main()
+                    except SystemExit as stopped:
+                        status = stopped.code
+                self.assertEqual(status, expected)
+                self.assertEqual(run_once.call_count, int(argv[1]))
+                if missing:
+                    self.assertIn("실패 ({} 세션에 없음)".format(missing), next((root / "results").glob("*/summary.md")).read_text())
 
     def test_claiming_a_decision_was_saved_does_not_replace_file_evidence(self):
         case = {"knowledge": {"decisions.md": ["목록 API", "오래된"]}}
