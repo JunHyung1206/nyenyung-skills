@@ -122,6 +122,13 @@ class RequireReviewHookTests(unittest.TestCase):
         self.assert_blocks(human(), use("Edit", file_path=self.code()), use("Agent", subagent_type="Explore"),
                            use("Agent"))
 
+    def test_delegating_to_implementer_counts_as_code_edit(self):
+        delegated = (human(), use("Agent", call="impl-1", subagent_type="implementer"), tool_result("impl-1"))
+        self.assert_blocks(*delegated)
+        self.assert_blocks(human(), *review(), *delegated[1:])
+        self.assert_passes(*delegated, *review())
+        self.assert_passes(human(), use("Agent", call="gp-1", subagent_type="general-purpose"), tool_result("gp-1"))
+
     def test_review_from_earlier_turn_does_not_cover_new_edit(self):
         self.assert_blocks(human(), use("Edit", file_path=self.code()), *review(),
                            human("하나 더 바꿔 줘"), use("Edit", file_path=self.code()))
