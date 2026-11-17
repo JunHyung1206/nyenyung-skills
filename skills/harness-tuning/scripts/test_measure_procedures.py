@@ -1,4 +1,5 @@
 import contextlib
+from datetime import datetime, timezone
 import io
 import itertools
 import json
@@ -116,6 +117,44 @@ class MeasureTest(unittest.TestCase):
         self.assertIn("user messages followed by over 100 calls: 0 of 4", report)
         self.assertIn("interrupts 1, denied tool calls 0, questions asked 1", report)
         self.assertIn("sessions that edited code: 1; with work-reviewer 1, code-reviewer 0, distiller 0", report)
+
+    def test_counts_calls_by_when_they_were_made_not_by_file_modification(self):
+        def call(message_id, stamp, context=10):
+            return reply(message_id, 5) | {"timestamp": stamp, "message": {
+                "id": message_id, "content": [], "usage": {"output_tokens": 5, "cache_read_input_tokens": context}}}
+
+        # 기간 전에 시작해 기간 안에서 이어진 세션: 파일은 방금 수정됐지만 앞의 호출은 기간 밖이다.
+        since = datetime(2026, 11, 10).timestamp()  # --since처럼 현지 시각 0시
+        before, after = (datetime.fromtimestamp(since + offset, timezone.utc).isoformat().replace("+00:00", "Z")
+                         for offset in (-1, 0))  # 로그의 시각은 UTC로 적힌다
+        projects = self.root / "projects"
+        write(projects / "-Users-me-shop" / "long.jsonl", call("m1", before, 900_000), call("m2", after, 250_000))
+        write(projects / "-Users-me-shop" / "new.jsonl", call("m3", after, 80_000), reply("m4", 5))
+        write(projects / "-Users-me-shop" / "long" / "subagents" / "agent-1.jsonl", call("s1", before), call("s2", after))
+        (projects / "-Users-me-shop" / "long" / "subagents" / "agent-1.meta.json").write_text('{"agentType": "work-reviewer"}')
+        # 기간 전에 끝난 서브에이전트 로그는 파일이 방금 수정됐어도 실행으로 세지 않는다.
+        write(projects / "-Users-me-shop" / "long" / "subagents" / "agent-2.jsonl", call("s3", before))
+        (projects / "-Users-me-shop" / "long" / "subagents" / "agent-2.meta.json").write_text('{"agentType": "distiller"}')
+
+        main, agents, _, _ = measure_claude(projects, since, "")
+        self.assertEqual(main["output"], 15)  # m2, m3, 시각 없는 m4
+        self.assertEqual({kind: dict(count) for kind, count in agents.items()},
+                         {"work-reviewer": {"runs": 1, "output": 5, "context": 10}})
+
+        sessions = measure_sessions(projects, since, "")
+        self.assertEqual([row["contexts"] for row in sessions], [[250_000], [80_000, 10]])
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            print_sessions(sessions)
+        # 기간 전에 시작한 세션의 250k는 첫 호출이 아니므로 첫 호출 중앙값에 넣지 않는다.
+        self.assertIn("context at first call: median 80,000", output.getvalue())
+        self.assertIn("sessions over 300k: 0", output.getvalue())
+
+        codex = self.root / "sessions"
+        read = {"payload": {"type": "function_call", "arguments": "cat ~/.codex/skills/note/SKILL.md"}}
+        write(codex / "old.jsonl", {"payload": {"cwd": "/Users/me/shop"}}, read | {"timestamp": before})
+        write(codex / "new.jsonl", {"payload": {"cwd": "/Users/me/shop"}}, read | {"timestamp": after})
+        self.assertEqual({name: sorted(ids) for name, ids in measure_codex(codex, since, "").items()}, {"note": ["new"]})
 
     def test_no_sessions_prints_only_the_heading(self):
         output = io.StringIO()

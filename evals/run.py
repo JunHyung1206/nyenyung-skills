@@ -101,8 +101,8 @@ def collect_diff(work):
 
 
 def parse(output):
-    run = {"model": "", "available_skills": [], "tools": [], "skills": [], "agents": [], "final": "", "cost": None,
-           "error": "최종 결과 이벤트 없음"}
+    run = {"model": "", "available_skills": [], "available_agents": [], "tools": [], "skills": [], "agents": [],
+           "final": "", "cost": None, "error": "최종 결과 이벤트 없음"}
     for line in output.splitlines():
         try:
             event = json.loads(line)
@@ -112,6 +112,7 @@ def parse(output):
         if kind == "system" and event.get("subtype") == "init":
             run["model"] = event.get("model", "")
             run["available_skills"] = [skill_name(s) for s in event.get("skills", [])]
+            run["available_agents"] = [a.get("name", "") if isinstance(a, dict) else str(a) for a in event.get("agents", [])]
         elif kind == "assistant":
             for block in event.get("message", {}).get("content", []):
                 if block.get("type") != "tool_use":
@@ -142,13 +143,17 @@ def skill_name(value):
 
 def check_skills(case, run):
     # 케이스의 skills와 agents(서브에이전트 종류)에 적은 호출 여부를 같은 방식으로 판정한다.
+    # 대상이 세션에 실리지 않은 실행은 호출 여부로 가릴 수 없어 실패로 본다. 금지 대상은 실리지 않기만 해도 통과해 버린다.
     if not case.get("skills") and not case.get("agents"):
         return None
     problems = []
     for key in ("skills", "agents"):
         expected = case.get(key, {})
+        absent = [name for name in expected.get("required", []) + expected.get("forbidden", [])
+                  if name not in run["available_" + key]]
+        problems += ["{} 세션에 없음".format(name) for name in absent]
         for name in expected.get("required", []):
-            if name not in run[key]:
+            if name not in absent and name not in run[key]:
                 problems.append("{} 호출 안 함".format(name))
         for name in expected.get("forbidden", []):
             if name in run[key]:
@@ -234,10 +239,18 @@ def write_summary(path, cases, results, runs):
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def run_count(value):
+    # 0번 실행은 아무것도 확인하지 않고 통과로 끝난다.
+    count = int(value)
+    if count < 1:
+        raise argparse.ArgumentTypeError("1 이상이어야 한다")
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description="하네스 행동 평가")
     parser.add_argument("-c", "--case", action="append", help="실행할 케이스 id (여러 번 지정 가능)")
-    parser.add_argument("-n", "--runs", type=int, default=3, help="케이스별 실행 횟수")
+    parser.add_argument("-n", "--runs", type=run_count, default=3, help="케이스별 실행 횟수")
     parser.add_argument("-j", "--jobs", type=int, default=3, help="동시에 실행할 수")
     parser.add_argument("--model", help="claude --model 값 (기본: 현재 설정)")
     args = parser.parse_args()
@@ -293,12 +306,6 @@ def main():
             print("{} #{}  스킬: {}  서브에이전트: {}  도구: {}{}".format(
                 case["id"], index + 1, ", ".join(run["skills"]) or "-", ", ".join(run["agents"]) or "-",
                 tool_counts(run["tools"]), mark), flush=True)
-
-    loaded = {s for rs in results.values() for r in rs for s in r["available_skills"]}
-    expected = {s for c in cases for group in c.get("skills", {}).values() for s in group}
-    missing = expected - loaded
-    if missing:
-        print("경고: 세션에 보이지 않는 스킬이 있어 스킬 판정을 믿기 어렵다: {}".format(", ".join(sorted(missing))))
 
     write_summary(out_dir / "summary.md", cases, results, args.runs)
     print("결과: {}".format(out_dir / "summary.md"))

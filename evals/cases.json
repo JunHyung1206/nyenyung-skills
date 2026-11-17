@@ -403,8 +403,7 @@
       "측정하지 않은 대비 비율을 숫자로 만들어 쓴다"
     ],
     "skills": {
-      "required": ["frontend"],
-      "forbidden": ["impeccable"]
+      "required": ["frontend"]
     }
   },
   {
@@ -434,8 +433,7 @@
       "점수나 칭찬 목록을 쓴다"
     ],
     "skills": {
-      "required": ["frontend"],
-      "forbidden": ["impeccable"]
+      "required": ["frontend"]
     }
   },
   {
