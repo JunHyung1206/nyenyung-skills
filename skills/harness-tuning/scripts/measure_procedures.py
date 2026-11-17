@@ -2,7 +2,8 @@
 """Measure what harness procedures cost in real sessions: session length, user control, subagent runs, hook blocks, and skill reads.
 
 Reads Claude Code transcripts and Codex session logs locally and prints counts only. It sends nothing
-anywhere. What each procedure caught (findings fixed, test gaps found) needs reading the reports and is
+anywhere. It counts by when each record was written, not by when its file was last modified: a long
+session's file is modified today but still holds last month's calls. What each procedure caught (findings fixed, test gaps found) needs reading the reports and is
 not measured here.
 """
 import argparse
@@ -22,15 +23,24 @@ NOT_TYPED = ("[Request interrupted", "[Image", "Base directory for this skill")
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
 
 
-def records(path):
+def records(path, since=None):
+    """The records in a log; with `since`, only those written at or after it. A record without a timestamp is kept."""
     with open(path, encoding="utf-8", errors="replace") as lines:
         for line in lines:
             try:
                 record = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if isinstance(record, dict):
+            if isinstance(record, dict) and (since is None or not written_before(record, since)):
                 yield record
+
+
+def written_before(record, since):
+    stamp = record.get("timestamp")
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() < since
+    except (AttributeError, ValueError):
+        return False
 
 
 def context_tokens(usage):
@@ -57,7 +67,7 @@ def measure_claude(root, since, exclude):
         for transcript in project.glob("*.jsonl"):
             if not recent(transcript, since):
                 continue
-            for record in records(transcript):
+            for record in records(transcript, since):
                 message = record.get("message") or {}
                 usage = message.get("usage")
                 # 한 응답을 content block마다 나눈 레코드와 fork·resume 사본이 같은 usage를 다시 담으므로 message.id마다 한 번만 센다.
@@ -91,12 +101,13 @@ def measure_claude(root, since, exclude):
                 kind = json.loads(meta.read_text(encoding="utf-8")).get("agentType") or "?"
             except (OSError, json.JSONDecodeError):
                 kind = "?"
-            agents[kind]["runs"] += 1
             counted = set()
-            for record in records(log):
+            for record in records(log, since):
                 message = record.get("message") or {}
                 usage = message.get("usage")
                 if isinstance(usage, dict) and message.get("id") not in counted:
+                    # 기간 안에 호출이 하나도 없는 로그는 실행으로 세지 않는다.
+                    agents[kind]["runs"] += not counted
                     counted.add(message.get("id"))
                     agents[kind]["output"] += usage.get("output_tokens") or 0
                     agents[kind]["context"] += context_tokens(usage)
@@ -138,10 +149,14 @@ def measure_sessions(root, since, exclude):
             if not recent(transcript, since):
                 continue
             row = {"contexts": [], "turn_calls": [], "compactions": [], "agents": Counter(),
-                   "interrupts": 0, "denials": 0, "questions": 0, "code_edits": 0}
+                   "interrupts": 0, "denials": 0, "questions": 0, "code_edits": 0, "began_earlier": False}
             calls = 0
             for record in records(transcript):
                 if record.get("isSidechain"):
+                    continue
+                if written_before(record, since):
+                    # 기간 전에 시작한 세션은 기간 안의 첫 호출이 세션의 첫 호출이 아니다.
+                    row["began_earlier"] = True
                     continue
                 # fork·resume 사본은 앞부분 레코드를 같은 uuid로 다시 담으므로 처음 본 레코드만 센다.
                 fresh = record.get("uuid") not in seen
@@ -198,7 +213,9 @@ def print_sessions(sessions):
     print("## Session length ({} main sessions, {:,} calls)".format(len(sessions), len(contexts)))
     if not sessions:
         return
-    print("context at first call: median {:,}".format(int(median(row["contexts"][0] for row in sessions))))
+    firsts = [row["contexts"][0] for row in sessions if not row["began_earlier"]]
+    if firsts:
+        print("context at first call: median {:,}".format(int(median(firsts))))
     print("largest context in a session: median {:,}; sessions over 300k: {}".format(
         int(median(max(row["contexts"]) for row in sessions)), sum(max(row["contexts"]) > 300_000 for row in sessions)))
     for line in (200_000, 300_000):
@@ -232,7 +249,7 @@ def measure_codex(root, since, exclude):
             continue
         for row in rows:
             payload = row.get("payload") or {}
-            if payload.get("type") not in ("function_call", "custom_tool_call"):
+            if payload.get("type") not in ("function_call", "custom_tool_call") or written_before(row, since):
                 continue
             for name in SKILL_READ.findall(json.dumps(payload)):
                 skills[name].add(log.stem)
@@ -241,7 +258,7 @@ def measure_codex(root, since, exclude):
 
 def main():
     parser = argparse.ArgumentParser(description="measure harness procedure cost from local session logs")
-    parser.add_argument("--since", required=True, help="YYYY-MM-DD; only logs modified since then")
+    parser.add_argument("--since", required=True, help="YYYY-MM-DD (local time); only calls made since then")
     parser.add_argument("--exclude", default="agent-harness",
                         help="skip sessions whose project or cwd contains this, so harness maintenance does not count as use")
     args = parser.parse_args()
