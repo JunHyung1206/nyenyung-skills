@@ -1,0 +1,160 @@
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from claude import install_settings
+
+
+REPO = Path(__file__).resolve().parent
+
+
+def hook(command):
+    return {"type": "command", "command": command}
+
+
+def group(*commands):
+    return {"matcher": "Bash", "hooks": [hook(command) for command in commands]}
+
+
+class InstallTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.checkout = self.root / "checkout"
+        for file in (
+            "install.sh", "link.sh", "AGENTS.md", "codex/rules/default.rules",
+            "claude/CLAUDE.md", "claude/agents/code-reviewer.md", "claude/install_settings.py",
+            "git-hooks/dispatch", "skills/task-framing/SKILL.md",
+        ):
+            target = self.checkout / file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO / file, target)
+        self.claude_config = self.root / "claude"
+        self.claude_config.mkdir()
+        self.settings = self.claude_config / "settings.json"
+        self.state = self.claude_config / ".agent-harness-hooks.json"
+        self.template = self.checkout / "claude/settings.harness.json"
+        self.git_config = self.root / "gitconfig"
+        self.codex_link = self.root / "codex/AGENTS.md"
+        self.environment = {
+            **os.environ,
+            "CLAUDE_CONFIG_DIR": str(self.claude_config),
+            "CODEX_HOME": str(self.root / "codex"),
+            "GIT_CONFIG_GLOBAL": str(self.git_config),
+        }
+
+    def write(self, path, data):
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+    def install(self, *, succeeds=True):
+        result = subprocess.run(
+            [self.checkout / "install.sh"], env=self.environment, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0 if succeeds else 1, result.stdout + result.stderr)
+        return result
+
+    def test_replaces_and_removes_only_previously_applied_hooks(self):
+        self.write(self.template, {"hooks": {"PreToolUse": [group("harness-v1")]}, "autoCompactWindow": 300000})
+        self.write(self.settings, {
+            "theme": "dark", "hooks": {"PreToolUse": [group("harness-v1", "machine", "untracked-older")]},
+        })
+        self.settings.chmod(0o640)
+        self.install()
+        initial = self.settings.read_bytes()
+        self.install()
+        self.assertEqual(self.settings.read_bytes(), initial)
+        self.assertTrue(self.codex_link.is_symlink())
+        self.assertIn("hooksPath", self.git_config.read_text())
+
+        self.write(self.template, {"hooks": {"PreToolUse": [group("harness-v2")]}, "autoCompactWindow": 300000})
+        self.install()
+        settings = json.loads(self.settings.read_text())
+        self.assertEqual(settings, {
+            "theme": "dark",
+            "autoCompactWindow": 300000,
+            "hooks": {"PreToolUse": [group("machine", "untracked-older"), group("harness-v2")]},
+        })
+        self.assertEqual(self.settings.stat().st_mode & 0o777, 0o640)
+        self.write(self.template, {"autoCompactWindow": 300000})
+        self.install()
+        self.assertEqual(json.loads(self.settings.read_text())["hooks"], {
+            "PreToolUse": [group("machine", "untracked-older")],
+        })
+        self.assertEqual(json.loads(self.state.read_text()), {})
+
+    def test_concurrent_machine_write_survives_and_install_can_retry(self):
+        self.write(self.template, {"hooks": {"PreToolUse": [group("harness-v1")]}})
+        self.install()
+        self.write(self.template, {"hooks": {"PreToolUse": [group("harness-v2")]}})
+        write_json = install_settings.write_json
+
+        def write_with_other_writer(path, data, *args, **kwargs):
+            write_json(path, data, *args, **kwargs)
+            if path == self.state:
+                self.write(self.settings, {
+                    "theme": "dark", "hooks": {"PreToolUse": [group("harness-v1", "machine")]},
+                })
+
+        with patch.object(install_settings, "TEMPLATE", self.template), patch.object(
+            install_settings, "write_json", side_effect=write_with_other_writer
+        ):
+            with self.assertRaisesRegex(ValueError, "changed during installation"):
+                install_settings.install(self.settings)
+        self.assertEqual(json.loads(self.settings.read_text())["theme"], "dark")
+        self.write(self.template, {"hooks": {"PreToolUse": [group("harness-v3")]}})
+        self.install()
+        self.assertEqual(json.loads(self.settings.read_text()), {
+            "theme": "dark", "hooks": {"PreToolUse": [group("machine"), group("harness-v3")]},
+        })
+        self.assertEqual(json.loads(self.state.read_text()), {"PreToolUse": [group("harness-v3")]})
+
+    def test_invalid_settings_or_template_cannot_change_links_or_config(self):
+        self.write(self.template, {"hooks": {"PreToolUse": [group("harness")]}})
+        for path in (self.settings, self.template):
+            with self.subTest(path=path):
+                previous = path.read_bytes() if path.exists() else None
+                path.write_text("{invalid", encoding="utf-8")
+                self.install(succeeds=False)
+                self.assertEqual(path.read_text(), "{invalid")
+                self.assertFalse(self.codex_link.is_symlink())
+                self.assertFalse(self.git_config.exists())
+                self.assertFalse(self.state.exists())
+                if previous is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(previous)
+
+    def test_migrates_only_legacy_settings_link(self):
+        self.write(self.template, {"hooks": {"PreToolUse": [group("harness")]}})
+        external = self.root / "external.json"
+        self.write(external, {"theme": "dark"})
+        self.settings.symlink_to(external)
+        self.install(succeeds=False)
+        self.assertTrue(self.settings.is_symlink())
+        self.assertFalse(self.codex_link.is_symlink())
+
+        self.settings.unlink()
+        legacy = self.checkout / "claude/settings.json"
+        self.write(legacy, {"theme": "dark"})
+        self.settings.symlink_to(legacy)
+        self.install()
+        self.assertFalse(self.settings.is_symlink())
+        self.assertEqual(json.loads(self.settings.read_text())["theme"], "dark")
+        self.assertEqual(json.loads(legacy.read_text()), {"theme": "dark"})
+
+    def test_recovers_missing_legacy_target(self):
+        self.write(self.template, {"hooks": {"PreToolUse": [group("harness")]}})
+        self.settings.symlink_to(self.checkout / "claude/settings.json")
+        self.install()
+        self.assertFalse(self.settings.is_symlink())
+        self.assertEqual(json.loads(self.settings.read_text()), json.loads(self.template.read_text()))
+
+
+if __name__ == "__main__":
+    unittest.main()
