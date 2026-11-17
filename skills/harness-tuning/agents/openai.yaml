@@ -1,6 +1,6 @@
 interface:
   display_name: "하네스 지침 다듬기"
-  short_description: "효과 없는 지시·금지문·긴 절을 찾아 고치고 평가로 반영 여부를 정합니다"
-  default_prompt: "$harness-tuning으로 AGENTS.md에서 고칠 문장을 찾아 평가로 판정해줘."
+  short_description: "효과 없는 지시·금지문·긴 절을 찾아 고치고 라우팅 평가와 실제 작업 관찰로 반영 여부를 정합니다"
+  default_prompt: "$harness-tuning으로 AGENTS.md에서 고칠 문장을 찾아 반영 여부를 판정해줘."
 policy:
   allow_implicit_invocation: false
