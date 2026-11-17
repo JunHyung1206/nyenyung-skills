@@ -5,6 +5,8 @@
 싣고, 전문은 파일에서 찾아 읽게 한다. 전체를 LIMIT 안에 맞추고, 넘치면 최근 항목부터 싣고 빠진
 항목 수와 파일 경로를 알린다. 교정(pitfalls)을 먼저 싣고 남은 자리에 결정(decisions)을 싣는다.
 
+압축 뒤에 다시 실행될 때는 select_knowledge.py가 적어 둔 '이미 넣은 항목' 목록을 지워, 사라진 전문이 다시 들어오게 한다.
+
 project-context의 경로 도우미로 기록 위치를 찾는다. Git 저장소가 아니거나 기록이 없어도
 세션 시작을 막지 않도록 항상 0으로 끝난다.
 """
@@ -12,6 +14,7 @@ import json
 import re
 from pathlib import Path
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "project-context" / "scripts"))
 from resolve_project import resolve_project  # noqa: E402
@@ -33,6 +36,12 @@ def entries(text):
         elif found and line.strip():
             found[-1] += "\n" + line
     return found
+
+
+def shown_state(session_id):
+    """select_knowledge.py가 이 세션에서 이미 전문을 넣은 항목을 적어 두는 파일."""
+    session = re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or "")) or "default"
+    return Path(tempfile.gettempdir()) / "claude-knowledge-shown-{}".format(session)
 
 
 def headline(item):
@@ -70,6 +79,9 @@ def main():
         return
     if not isinstance(event, dict):
         return
+    if event.get("source") == "compact":
+        # 압축하면 넣어 둔 전문이 컨텍스트에서 사라진다. 관련 요청이 오면 다시 넣게 한다.
+        shown_state(event.get("session_id")).unlink(missing_ok=True)
     lines = []
     transcript = event.get("transcript_path")
     if transcript:

@@ -17,7 +17,8 @@
       { "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash", "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/guard_install_path.py\"", "timeout": 5 }] }
     ],
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/suggest_compact.py\" || exit 0", "timeout": 5 }] }
+      { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/suggest_compact.py\" || exit 0", "timeout": 5 }] },
+      { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/select_knowledge.py\" || exit 0", "timeout": 10 }] }
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/require_review.py\" || exit 0", "timeout": 10 }] }
