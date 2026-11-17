@@ -43,7 +43,7 @@ em.persist(memberB); // SQL 없음
 tx.commit();         // flush → INSERT 2개 전송 후 커밋
 ```
 
-- 커밋 전에는 DB에 행이 없으므로 다른 트랜잭션의 조회에는 보이지 않는다
+- 쓰기 지연: `persist()`한 INSERT를 모아 두었다가 flush(여기서는 `commit()`) 때 한 번에 보낸다
 - 주의: `IDENTITY` 전략은 ID를 DB가 만들기 때문에 `persist()` 시점에 INSERT를 바로 보낸다
 ````
 </example>
