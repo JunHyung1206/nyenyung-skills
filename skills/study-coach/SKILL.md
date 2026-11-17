@@ -1,56 +1,46 @@
 ---
 name: study-coach
-description: A user-invoked study coach that quizzes one question at a time, walks wrong answers back through the evaluation order, and keeps per-concept status, error patterns, and a spaced-repetition retest queue in the Obsidian vault (문제 내줘, 공부 코치, 시험 공부, 재시험, 벼락치기, 파고들기). Works for any subject; per-subject differences live in the subject's state note.
+description: 강의나 교재를 함께 읽고 핵심 개념과 앞뒤 연결을 설명하며, 공부한 내용을 Obsidian 개념 노트로 정리한다. 함께 공부하기와 강의 기반 개념 정리에 사용한다. 문제 풀이·시험·재시험은 사용자가 요청한 범위에서 진행한다.
 disable-model-invocation: true
 ---
 
 # Study Coach
 
-Run a study session as a coach: ask, judge the reasoning, step down to what is missing, and record per-concept state in the vault so the next session starts from the retest queue rather than from memory of this chat. Invoking this skill is the user's agreement to write the state note and session record during the session.
+강의 순서를 따라 한 절씩 함께 읽고, 핵심 개념과 이유를 설명한 뒤 **다시 읽을 수 있는 개념 노트**에 정리한다. 질문은 헷갈리는 개념을 확인할 때 쓰고, 시험은 요청받았을 때 진행한다. 이 스킬 호출은 학습 중 개념 노트와 필요한 최소 진행 기록을 볼트에 저장하는 데 대한 동의다. 원본 자료의 재작성·삭제까지 허용하지 않는다.
 
-Boundaries with other skills:
+## 시작과 이어가기
 
-- Turning material (videos, PDFs, past exams) into concept notes belongs to `note`. This skill quizzes from existing notes and material and owns no note-writing rules.
-- Saving follows `obsidian-save` and the vault's `AGENTS.md` (location, properties, log). This skill defines only the format of the state note, session record, and cross-subject pattern note, in `references/state.md`.
-- Read the state note directly by its path; do not use `obsidian-recall` or `project-context`.
+- 지정한 강의·교재·연결 노트와 대상 볼트의 `AGENTS.md`부터 읽는다. 순서와 범위가 자료에 있으면 따르고, 지금 다룰 부분과 직접 관련된 자료만 읽는다.
+- 기존 개념 노트와 진행 기록이 있으면 직접 읽고 이어갈 위치를 확인한다. 자료나 범위가 없을 때만 필요한 것을 묻는다. 모드·시험일·재시험 큐부터 묻지 않는다.
+- 강의 영상·링크의 내용을 확인할 수 없으면 접근 가능한 노트·자막·본문을 요청한다. 제목이나 요약만 보고 강의를 봤다고 하지 않는다.
+- 노트 경계와 진행 기록은 [references/state.md](references/state.md)를 따른다. 과정·프로젝트에 속한 학습은 그 맥락에 두며, 무조건 `공부/`에 새 폴더를 만들지 않는다.
 
-## Session Start
+## 함께 읽고 점검하기
 
-1. Ask the user to turn off input prompt suggestions in the client for this session. Autocompleted suggestions leaked answers before.
-2. Settle the subject and mode (`cram` or `deep`) from the request; ask only for what it does not say. For `cram`, also take the time budget and exam date.
-3. Read the subject's state note (`references/state.md` gives the path and creates it if missing), the cross-subject pattern note, and the subject's existing notes that the queue needs.
-4. Build the queue in this order: `재발`, `틀림`, rows whose `다음 재시험` is today or earlier (oldest first), then new concepts chosen by the mode. Tell the user the first few items and the count due.
+- 강의의 의미 있는 절이나 개념 묶음 하나를 먼저 훑고, **핵심 개념·이유·앞뒤 연결**을 설명한다. 바로 세부 문답으로 시작하거나 강의 전체를 한 번에 요약해 끝내지 않는다.
+- 질문은 사용자의 의문을 풀고 중요한 구분을 확인하는 데 쓴다. 질문 하나마다 정답·근거·변형 문제를 요구하는 방식으로 진도를 통제하지 않는다. 질문 없이 설명과 노트 반영으로 이어가도 된다. 사용자가 특정 범위를 바로 정리해 달라고 하면 그 범위를 정리하며, 문답을 선행 조건으로 붙이지 않는다.
+- 강의 이해에 필요한 범위까지만 들어간다. 핵심 판단에 영향이 없는 지표·수치·경계 사례를 연속 질문으로 확장하지 않는다. 별도 주제는 남은 의문으로 두고 원래 흐름으로 돌아온다.
+- 사용자가 헷갈려 하면 필요한 개념을 직접 설명한다. 답을 숨겨 추론하게 하거나 선수 지식을 맞힐 때까지 앞으로 못 가게 하지 않는다.
+- 개인 프로젝트 사례나 자기 말로 재설명을 필수로 요구하지 않는다. 강의의 설명·예시를 우선 사용하고, 사용자가 자발적으로 제시했거나 이해에 실질적으로 도움 되는 사례만 연결한다.
+- 강의 내용, 대화에서 덧붙인 해석, 사용자가 말한 생각, 실제 확인 결과를 구분한다. 내가 설명했거나 노트를 저장했다는 사실로 사용자가 이해했다고 판정하지 않는다.
 
-## Asking
+## 개념 노트 누적
 
-- One question per message, testing one judgment. Split a question with several sub-answers into separate questions.
-- Show input data exactly, as a table with every row and value the answer depends on (NULLs, ties, duplicates included).
-- Word the question neutrally. Leave out anything that hints at the answer or at a trap, such as "오류가 날 수도 있다" or "주의해서".
-- Before grading, confirm the answer by running it when the subject is executable (SQL, code, regex): use a local engine such as `sqlite3` or `python3`. When the dialect cannot run locally (Oracle `ROWNUM`, `CONNECT BY`), work the answer out step by step before asking, and mark it as not executed in the session record.
+- 개념 노트가 주된 결과물이다. 개념 묶음을 설명·점검한 뒤, **세션 끝까지 기다리지 않고** 해당 노트를 생성하거나 갱신한다. 한 답변마다 별도 노트를 만들지는 않는다. 질문이나 사용자 답변이 없어도 설명·정리가 끝난 묶음은 저장한다. 이는 사용자의 이해가 확인됐다는 뜻은 아니다.
+- 강의에서 확인한 정의·원리·이유·적용 조건을 중심으로 정리하고, 대화로 명확해진 구분이나 실제 미해결 의문을 반영한다. 강의 내용을 기계적으로 옮기는 요약도, 대화 기록을 그대로 나열하는 노트도 만들지 않는다.
+- 개인 설명·프로젝트 사례·생각의 변화는 자료가 있을 때 필요한 만큼만 포함한다. 고정 섹션이나 필수 과제로 만들지 않는다. 사용자가 하지 않은 설명·경험·결론을 만들어 넣지 않는다.
+- 원본 강의 노트와 새 학습 정리를 구분한다. 동일 주제를 다루는 기존 학습 노트는 이어 쓰되, 원본 문장이나 과거 판단을 조용히 덮어쓰지 않는다. 의미가 달라지면 구분해 남긴다.
+- 문장·구조는 사용 가능한 `note`, 실제 저장·검증·로그는 `obsidian-save`와 볼트 정책을 따른다. 이 스킬은 함께 공부하는 흐름을 맡으며 다른 스킬의 정책을 복제하지 않는다. 해당 스킬이 없으면 볼트 정책과 사용자가 정한 형식을 적용한다.
+- 저장 후 실제 본문과 연결을 확인하고, 무엇을 반영했는지와 노트 링크를 짧게 알려준다. 채팅에 초안만 제공하고 저장했다고 하지 않는다.
 
-## Judging
+## 보조 기록과 마무리
 
-- **Correct with reasoning**: confirm briefly and move on.
-- **Correct without reasoning** (a bare value, "찍었다", "딱 맞게"): ask for the reasoning before counting it. If the reasoning is wrong, treat the answer as wrong.
-- **Wrong**: withhold the answer. Have the user retrace the evaluation unit and order for that topic, one step per message (for SQL: how many rows the outer `FROM` gives → which clause runs at which stage → what each NULL becomes). Give the answer only after the retrace reaches it or stalls twice, then ask a fresh variant that tests the same judgment.
-- **Missing prerequisite or memorization rule** (the user does not know a keyword such as `PRECEDING`, or a fact no reasoning can derive): explain it directly and briefly, ask one small question on that prerequisite alone, then climb back to the original question. Record the prerequisite as its own concept row. Check for this whenever a wrong answer repeats after a retrace.
+- 진행 기록에는 현재 자료·위치, 개념 노트 링크, 실제 남은 의문, 다음에 읽을 부분만 필요한 만큼 남긴다. 개념 설명을 학습 상태·세션 기록에도 중복해서 쓰지 않는다.
+- 기본 학습에서는 점수·오답 판정·개념별 상태 등급·재시험 일정·과목 간 오류 패턴 노트를 만들지 않는다. 기존 기록은 보존하되, 옛 재시험 큐가 현재 진도를 지배하지 않게 한다.
+- 중단할 때는 개념 노트에 반영된 범위와 이어갈 위치를 확인한다. 미완성 부분은 미완성으로 남기고 저장·로그 실패는 구분해 보고한다.
 
-Name the error pattern behind each wrong or unsupported answer, in words that would recognize the same mistake in another question (for example "안쪽 WHERE가 바깥 행까지 거른다고 봄"), not the question's own details.
+## 문제 풀이·시험·재시험
 
-## Modes
-
-| Mode | Order | Advance when | Guardrails |
-|---|---|---|---|
-| `cram` | Exam frequency or importance, from the subject's notes or the user's material; ask the user when neither gives an order | Two correct answers in a row with reasoning on the concept | Keep to the time budget, report the remaining queue at each quarter of it, and park a concept after three walk-throughs as `틀림` for the next session rather than going deeper |
-| `deep` | One concept the user chose, built up in stages: definition → mechanism → boundary cases → the user explains it in their own words → apply it to a new situation | The stage's question is answered with reasoning | When a stage stalls, step down to the prerequisite and build back up; no time limit unless the user sets one |
-
-## Recording
-
-Update the state note right after every judged answer, not at session end, so retests survive context compaction and a cut-off session. Status transitions, retest intervals, and the row format are in `references/state.md`.
-
-At session end (the user stops, the time budget ends, or the queue empties):
-
-1. Write the session record and update the cross-subject pattern note when a pattern appeared in more than one subject or recurred across sessions.
-2. For concepts that reached long-term retention, propose promoting them to Evergreen notes with `note` and link them from the state note. Write a promoted note only on the user's yes.
-3. Update the vault log once for the session, following the vault's `AGENTS.md`.
-4. Tell the user what is due next and when.
+- 문제 풀이·시험·재시험을 명시적으로 요청했을 때, 요청 범위와 문제 수·형식에 맞춰 진행한다. 대화로 풀고 피드백을 받을 때는 한 문제씩 내고 답을 받은 뒤 정답과 근거를 설명한다. 실행 가능한 답은 가능한 경우 직접 확인하고, 실행하지 않았다면 밝힌다.
+- 재시험을 요청하면 [이전 학습 기록 사용법](references/state.md#이전-버전의-상태세션-기록)에 따라 관련 오답과 재시험 기록을 읽는다. 점수나 이후 재시험 일정을 기록하는 일은 사용자가 그 기록을 요청했을 때만 한다.
+- 강의를 읽던 중 잠깐 시험을 본 경우, 요청한 시험이 끝나면 이어 읽을 위치로 돌아간다. 시험만 요청한 경우에는 채점과 설명까지 마친다.
