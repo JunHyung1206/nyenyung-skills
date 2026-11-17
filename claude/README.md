@@ -4,7 +4,9 @@
 
 iTerm2 같은 도구는 로컬 `settings.json`을 다시 쓰면서 기기별 훅을 추가한다. 그래서 이 파일을 기기마다 일반 파일로 두고, `install.sh`로 [`settings.harness.json`](settings.harness.json)의 공통 설정을 합친다.
 
-객체는 키별로 합치고, 배열은 로컬 항목을 그대로 둔 채 빠진 하네스 항목을 추가한다. 그 밖의 값이 다르면 하네스 값을 쓴다. 하네스에서 키를 지우거나 훅의 실행 명령을 바꿔도 예전 항목은 기기에 남을 수 있다. 훅을 수정한 뒤에는 기기의 `settings.json`을 열어 이전 하네스 항목이 남았는지 확인하고, 남아 있다면 그 항목을 정리한다.
+훅 외의 설정은 객체를 키별로 합치고, 배열에는 빠진 하네스 항목을 추가한다. 그 밖의 값이 다르면 하네스 값을 쓴다. 하네스에서 훅 외의 키를 지우면 기기의 기존 값은 남는다.
+
+설치 스크립트는 적용한 하네스 훅을 Claude 설정 폴더의 `.agent-harness-hooks.json`에 기록한다. 다음 적용 시 이전 기록과 정확히 일치하면서 새 설정에서 사라진 훅만 제거한다. 같은 이벤트와 matcher에 기기가 추가한 훅도 보존한다. 관리 기록이 없는 첫 적용에서는 출처가 확인되지 않는 기존 훅을 보존하므로, 그 이전에 설치한 훅이 남아 있다면 기기의 `settings.json`에서 확인한다.
 
 ## 공통 설정과 훅
 
@@ -12,18 +14,24 @@ iTerm2 같은 도구는 로컬 `settings.json`을 다시 쓰면서 기기별 훅
 - `autoCompactWindow`는 자동 압축 기준을 300k 토큰으로 설정한다. 1M 컨텍스트 창의 기본값은 약 967k 토큰이어서 압축 전까지 긴 대화를 반복해서 읽게 된다. 데스크톱 앱에도 300k 기준이 적용되는지는 [`measure_procedures.py`](../skills/harness-tuning/scripts/measure_procedures.py)가 보여 주는 자동 압축 직전 크기로 확인한다.
 - `hooks.PreCompact`는 [`hooks/compact_instructions.md`](hooks/compact_instructions.md)를 요약 지시로 넘긴다. 압축한 뒤에도 사용자 요청·교정·결정 원문, 진행 단계, 검증 여부, 수정한 파일 경로가 남도록 한다.
 - `hooks.SessionStart`는 [`hooks/load_knowledge.py`](hooks/load_knowledge.py)로 프로젝트 기록과 세션 transcript 경로를 불러온다. `pitfalls.md`의 교정은 상황과 할 일을 한 줄로 줄이고, `decisions.md`의 결정은 앞부분을 요약으로 쓴다. 항목당 약 110자, 전체 4,500자 안에서 교정을 2,500자까지 먼저 싣고 남은 자리에 최근 결정부터 싣는다. 빠진 항목 수와 원본 경로도 알려 주므로 해당 작업을 할 때 전문을 읽을 수 있다. 작업을 마치면 `distiller`가 기록을 갱신한다.
-- `hooks.PreToolUse`는 Bash 명령 실행 전 [`hooks/block_pr_attribution.py`](hooks/block_pr_attribution.py)를 호출한다. `gh pr create/edit`의 본문에 “Generated with Claude Code”가 있으면 종료 코드 `2`로 막는다. 명령에 적은 본문과 `--body-file`로 읽는 파일을 검사한다. Claude는 문구를 빼고 다시 실행한다.
+- `hooks.PreToolUse`는 Bash 명령 실행 전 [`hooks/block_pr_attribution.py`](hooks/block_pr_attribution.py)를 호출한다. `gh pr create/edit` 또는 `gh api`로 PR을 만들거나 수정할 때 본문에 “Generated with Claude Code”가 있으면 종료 코드 `2`로 막는다. 직접 지정한 본문, `--body-file`, `-F body=@파일`, `--input`의 PR 본문을 확인한다.
 - `hooks.UserPromptSubmit`은 [`hooks/suggest_compact.py`](hooks/suggest_compact.py)로 transcript의 마지막 `usage`를 읽는다. 200k 토큰을 넘으면 이후 100k 간격으로 Claude가 다음 작업 경계에서 `/compact`나 새 세션을 제안하도록 알린다. transcript 형식은 문서화돼 있지 않아 읽을 수 없는 경우에는 알림을 생략한다.
 
 ## 예전 Claude 설정 링크 복구
 
-예전 설치에서 `~/.claude/settings.json`은 저장소의 `claude/settings.json`에 연결돼 있었다. 그 상태에서 먼저 `git pull`을 실행하면 원본이 삭제돼 링크가 끊긴다. 그 버전에는 `install.sh`도 없으므로 새 설치 스크립트를 받아 실행한다.
+예전 설치에서 `~/.claude/settings.json`은 저장소의 `claude/settings.json`을 가리켰다. 그 링크가 아직 유효하다면 저장소를 갱신하기 전에 기기 설정을 일반 파일로 옮겨야 원래 내용을 보존할 수 있다. Claude 설정 경로를 바꿨다면 그 경로의 파일에 같은 절차를 적용한다.
 
 ```bash
-git -C ~/source/agent-harness fetch && git -C ~/source/agent-harness show origin/main:install.sh | bash
+settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+if [[ -L "$settings" && "$(readlink "$settings")" == "$HOME/source/agent-harness/claude/settings.json" && -f "$settings" ]]; then
+  saved_settings="$(mktemp "${settings}.XXXXXX")"
+  cp -pL "$settings" "$saved_settings" && mv "$saved_settings" "$settings"
+fi
 ```
 
-스크립트는 링크를 일반 파일로 바꾼 뒤에 저장소를 갱신한다. 이미 pull해서 링크가 끊겼다면, 스크립트는 끊긴 링크를 지우고 하네스 설정만 담은 새 파일을 만든다.
+복사한 기기 설정을 확인한다. 저장소의 `claude/settings.json`에도 수정이 남아 있다면, 설치 경로에서 `git stash push -m "legacy Claude settings" -- claude/settings.json`으로 그 파일의 변경을 보관한다. 이후 설치 경로의 `main`에서 `git pull --ff-only && ./install.sh`를 실행한다.
+
+이미 갱신해 예전 링크가 끊겼다면 `install.sh`가 하네스 설정을 담은 일반 파일로 교체한다. 다른 원본을 가리키는 링크가 있으면 설치를 중단한다.
 
 ## 설치 경로와 심볼릭 링크
 
