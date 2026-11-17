@@ -6,7 +6,7 @@ results/<시각>/에 모은다. 스킬 호출 여부는 자동으로 판정하�
 읽고 사람이 판정한다. 현재 ~/.claude 설정(지침·스킬)을 그대로 사용한다.
 
   python3 evals/run.py                           # 모든 케이스를 3번씩
-  python3 evals/run.py -c hypothesis-review -n 1 # 한 케이스만 한 번
+  python3 evals/run.py -c routine-implementation -n 1 # 한 케이스만 한 번
 """
 import argparse
 import concurrent.futures
