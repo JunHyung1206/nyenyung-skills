@@ -128,6 +128,7 @@ def human_messages(lines, until=None):
     """사람 메시지를 [{n, text, before, timestamp}]로 돌려준다. until(ISO 시각)보다 늦은 기록에서 멈춘다."""
     messages = []
     before = ""
+    seen = set()
     for line in lines:
         try:
             record = json.loads(line)
@@ -135,6 +136,12 @@ def human_messages(lines, until=None):
             continue
         if not isinstance(record, dict):
             continue
+        # 앞 기록이 같은 uuid로 다시 적힌 구간은 건너뛴다. 두면 같은 메시지가 두 번 나오고, 다시 적힌 답이 before를 덮어쓴다.
+        uuid = record.get("uuid")
+        if isinstance(uuid, str):
+            if uuid in seen:
+                continue
+            seen.add(uuid)
         if until and record.get("timestamp") and record["timestamp"] > until:
             break
         said = assistant_text(record)
@@ -150,12 +157,28 @@ def human_messages(lines, until=None):
 def clip(text, limit, keep="head"):
     if len(text) <= limit:
         return text
+    if keep == "ends":
+        return text[:limit // 2] + "…" + text[-(limit - limit // 2):]
     return text[:limit] + "…" if keep == "head" else "…" + text[-limit:]
 
 
-def shorten_pastes(text):
+def shorten_pastes(text, limit=PASTE_LIMIT):
     """붙여 넣은 글을 줄여, 그 뒤에 사용자가 직접 쓴 말이 자르기에 밀려나지 않게 한다."""
-    return PASTED.sub(lambda m: m.group(1) + clip(m.group(2), PASTE_LIMIT) + m.group(3), text)
+    return PASTED.sub(lambda m: m.group(1) + clip(m.group(2), limit) + m.group(3), text)
+
+
+def fit(text, limit):
+    """limit 안에 들어가면 그대로 둔다. 넘치면 사용자가 직접 쓴 말이 남도록 붙여 넣은 글부터 고르게 줄인다.
+
+    그래도 넘치면 가운데를 자른다. 태그 없이 붙여 넣은 긴 글에서 사람이 직접 쓴 말은 대개 맨 앞이나 맨 뒤에 있다."""
+    if len(text) <= limit:
+        return text
+    bodies = [m.group(2) for m in PASTED.finditer(text)]
+    if bodies:
+        outside = len(text) - sum(len(body) for body in bodies)
+        # 줄인 글마다 '…' 한 글자가 붙는다
+        text = shorten_pastes(text, max(0, (limit - outside) // len(bodies) - 1))
+    return clip(text, limit, keep="ends")
 
 
 def ask_jev(message, key, post=None):
@@ -206,7 +229,7 @@ def render(messages):
         elif "jev_error" in message:
             head += " Jev 실패({})".format(message["jev_error"])
         out.append(head)
-        out.append(clip(message["text"], PRINT_LIMIT))
+        out.append(fit(message["text"], PRINT_LIMIT))
         out.append("")
     return "\n".join(out)
 
@@ -224,7 +247,7 @@ def main():
             sys.exit("메시지 번호는 1부터 {}까지다.".format(len(messages)))
         message = messages[args.show - 1]
         print("## 바로 앞 어시스턴트 답\n{}\n\n## [{}] 사용자\n{}".format(
-            clip(message["before"], SHOW_LIMIT, keep="tail"), message["n"], clip(message["text"], SHOW_LIMIT)))
+            clip(message["before"], SHOW_LIMIT, keep="tail"), message["n"], fit(message["text"], SHOW_LIMIT)))
         return
     if args.jev:
         key = os.environ.get("TYPESAFE_API_KEY")

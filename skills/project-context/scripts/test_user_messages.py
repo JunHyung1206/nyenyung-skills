@@ -69,6 +69,24 @@ class HumanMessagesTest(unittest.TestCase):
         # 교정·결정은 바로 앞 답과 함께 읽어야 뜻이 선다. 사이드체인 글이 끼어들면 안 된다.
         self.assertEqual(messages[1]["before"], "A안과 B안 중 A안을 추천합니다.")
 
+    def test_record_written_again_with_the_same_uuid_is_listed_once(self):
+        # transcript에는 앞 기록이 같은 uuid로 뒤에 다시 적힌 구간이 있을 수 있다
+        transcript = lines(
+            user("첫 요청", uuid="u1"),
+            assistant("첫 답", uuid="a1"),
+            user("응", uuid="u2"),
+            assistant("둘째 답", uuid="a2"),
+            user("첫 요청", uuid="u1"),
+            assistant("첫 답", uuid="a1"),
+            user("응", uuid="u3"),
+        )
+        messages = human_messages(transcript)
+        # 같은 말을 두 번 한 것(uuid가 다름)은 둘 다 남는다
+        self.assertEqual([m["text"] for m in messages], ["첫 요청", "응", "응"])
+        self.assertEqual([m["n"] for m in messages], [1, 2, 3])
+        # 다시 적힌 답이 '바로 앞 답'을 덮어쓰면 안 된다
+        self.assertEqual(messages[2]["before"], "둘째 답")
+
     def test_until_stops_before_messages_after_the_distiller_call(self):
         transcript = lines(
             user("이전 요청", timestamp="2026-11-01T00:00:00Z"),
@@ -120,11 +138,36 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn("응 그걸로", result.stdout)
 
     def test_list_clips_long_message_that_show_prints_in_full(self):
-        long_text = "가" * 1500 + "끝에 있는 인용"
+        long_text = "가" * 1000 + "가운데 있는 인용" + "가" * 1000
         listed = self.run_script(transcript=[user(long_text)])
-        self.assertNotIn("끝에 있는 인용", listed.stdout)
+        self.assertNotIn("가운데 있는 인용", listed.stdout)
         self.assertIn("…", listed.stdout)
-        self.assertIn("끝에 있는 인용", self.run_script("--show", "1", transcript=[user(long_text)]).stdout)
+        self.assertIn("가운데 있는 인용", self.run_script("--show", "1", transcript=[user(long_text)]).stdout)
+
+    def test_long_untagged_paste_keeps_what_the_user_typed_at_either_end(self):
+        # 태그 없이 붙여 넣은 글은 붙여넣기로 가려낼 수 없다. 직접 쓴 말은 대개 맨 앞이나 맨 뒤에 있다
+        message = user("이거 봐줘\n" + "댓글 본문 " * 3000 + "\n안해볼 이유는 없다고 생각하거든")
+        for args in ([], ["--show", "1"]):
+            output = self.run_script(*args, transcript=[message]).stdout
+            self.assertIn("이거 봐줘", output)
+            self.assertIn("안해볼 이유는 없다고 생각하거든", output)
+
+    def test_long_pastes_do_not_hide_what_the_user_typed_after_them(self):
+        typed = "아니 난 jev를 쓰고 싶다고"
+        pastes = "".join("<pasted_content id=\"{0}\">{0}번 자료 {1}</pasted_content id=\"{0}\">\n".format(i, "이전 세션 기록 " * 1000)
+                         for i in range(1, 6))
+        for args in ([], ["--show", "1"]):
+            output = self.run_script(*args, transcript=[user(pastes + typed)]).stdout
+            self.assertIn(typed, output)
+            # 붙여 넣은 글마다 앞부분은 남아, 무엇을 붙였는지 알 수 있다
+            for i in range(1, 6):
+                self.assertIn("{}번 자료".format(i), output)
+        self.assertLess(len(self.run_script(transcript=[user(pastes + typed)]).stdout), 1100)
+
+    def test_paste_is_printed_whole_when_the_message_fits(self):
+        paste = "붙여 넣은 글 " * 100 + "붙여 넣은 글의 끝"
+        listed = self.run_script(transcript=[user("<pasted_content id=\"a\">" + paste + "</pasted_content id=\"a\">\n이거 봐줘")])
+        self.assertIn("붙여 넣은 글의 끝", listed.stdout)
 
     def test_show_rejects_a_number_out_of_range(self):
         result = self.run_script("--show", "2")
