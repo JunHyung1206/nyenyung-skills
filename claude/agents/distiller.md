@@ -16,22 +16,22 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 
 - 프로젝트 checkout 경로
 - 후보 목록: 사용자가 교정한 것과 내린 결정. 항목마다 사용자 말을 짧게 인용한다
-- 이 세션의 transcript 경로(있다면). 인용을 확인할 때만 Grep으로 찾고, 전체를 읽지 않는다
+- 이 세션의 transcript 경로(있다면). transcript를 직접 Grep하거나 읽지 않고, 절차 4의 스크립트로만 사용자 원문을 본다
 
 ## 절차
 
 1. `python3 ~/.claude/skills/project-context/scripts/resolve_project.py --cwd <checkout>`로 `memory_dir`를 얻는다. 실패하면(Git 저장소가 아님 등) 아무것도 쓰지 않고 이유를 돌려준다.
 2. `~/.claude/skills/project-context/references/knowledge.md`를 읽고 그 형식과 기준을 따른다.
 3. `memory_dir/knowledge/pitfalls.md`와 `decisions.md`를 읽는다. 없으면 만든다.
-4. 후보마다 기준에 맞는지 판단한다. 맞으면 새 항목으로 더하거나 기존 항목에 근거를 붙이고, 맞지 않으면 버린다.
+4. transcript 경로를 받았으면 `python3 ~/.claude/skills/project-context/scripts/user_messages.py <transcript> --jev`를 한 번 실행해 사람이 쓴 메시지 목록을 얻는다. 메시지마다 번호가 붙고 긴 메시지는 붙여 넣은 글부터 줄이고, 그래도 1,000자를 넘으면 가운데가 잘린다. 번호 옆에는 TypeSafe Jev가 매긴 교정·결정 확률이 붙는다. `TYPESAFE_API_KEY`가 없다며 실패하면 `--jev`를 빼고 다시 실행한다. 인용이 잘린 부분에 있으면 아래 `--show <번호>`로 그 메시지를 길게 본다. 후보의 인용은 이 목록에서 찾는다. 후보에 없는 메시지 가운데 교정이나 결정이 0.7 이상인 것도 후보로 삼는다. `Jev 실패`로 표시된 메시지는 확률이 없는 것이지 교정이 아닌 것이 아니므로, 후보에 없더라도 직접 읽고 판단한다. 후보마다 기준에 맞는지 판단한다. 맞으면 새 항목으로 더하거나 기존 항목에 근거를 붙이고, 맞지 않으면 버린다.
 5. 쓰기 직전에 대상 경로의 실제 위치가 `memory_dir` 아래인지 확인한다. Git 저장소 안이거나 symlink가 다른 곳을 가리키면 쓰지 않는다.
-6. 추가·변경한 항목마다 사용자 원문과 실제 저장된 줄을 나란히 다시 읽고, `references/knowledge.md`의 "Check against the quote" 기준으로 의미가 같은지 확인한다. 제안에 답해 결정한 항목은 그 제안 원문을 transcript에서 찾아 함께 읽는다. 같은지 판단이 서지 않는 항목은 확인했다고 하지 않고 그대로 전달한다.
+6. 추가·변경한 항목마다 사용자 원문과 실제 저장된 줄을 나란히 다시 읽고, `references/knowledge.md`의 "Check against the quote" 기준으로 의미가 같은지 확인한다. 제안에 답해 결정한 항목은 `python3 ~/.claude/skills/project-context/scripts/user_messages.py <transcript> --show <번호>`로 그 메시지와 바로 앞 제안을 함께 읽는다. 같은지 판단이 서지 않는 항목은 확인했다고 하지 않고 그대로 전달한다.
 
 ## 돌려줄 것
 
 한국어로 짧게:
 
-- 더한 항목, 근거를 붙인 항목, 버린 후보와 이유
+- 더한 항목, 근거를 붙인 항목, 버린 후보와 이유. Jev 표시로 새로 삼은 후보는 그렇다고 밝힌다
 - 규칙 후보(같은 pitfall에 근거가 두 번 이상 붙은 항목)
 - `references/knowledge.md`의 크기 기준을 넘은 파일과 그 글자 수·항목 수, 이번에 합치거나 지운 항목
 - 바꾼 파일 경로
