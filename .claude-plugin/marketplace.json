@@ -1,0 +1,12 @@
+{
+  "name": "nyenyung",
+  "owner": { "name": "nyenyung" },
+  "description": "Nyenyung's engineering skills for Codex and Claude Code",
+  "plugins": [
+    {
+      "name": "nyenyung-skills",
+      "source": "./",
+      "description": "Skills for framing work, modeling domains, reviewing changes, and carrying project context forward"
+    }
+  ]
+}
