@@ -181,6 +181,18 @@ class HookTest(unittest.TestCase):
         self.assertEqual(output["decision"], "block")
         self.assertEqual(sent[0]["state"], {"user_request": "", "review_brief": ""})
 
+    def test_long_conversation_keeps_the_first_request_that_scope_is_judged_against(self):
+        long_transcript = self.dir / "long.jsonl"
+        records = [{"type": "user", "uuid": "u0", "message": {"role": "user", "content": "첫 목표: 예약 취소 뒤 재시도 버그만 고쳐줘"}}]
+        records += [{"type": "user", "uuid": f"u{i}", "message": {"role": "user", "content": f"중간 메시지 {i} " + "가" * 900}}
+                    for i in range(1, 11)]
+        long_transcript.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records), encoding="utf-8")
+        sent = []
+        self.run_main(self.event(transcript_path=str(long_transcript)), jev(SCORES, sent))
+        request = sent[0]["state"]["user_request"]
+        self.assertIn("…", request)  # 넘쳐서 잘렸다
+        self.assertTrue(request.startswith("첫 목표: 예약 취소 뒤 재시도 버그만 고쳐줘"))
+
 
 if __name__ == "__main__":
     unittest.main()
