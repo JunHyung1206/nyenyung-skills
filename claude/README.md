@@ -11,7 +11,6 @@ iTerm2 같은 도구는 로컬 `settings.json`을 다시 쓰면서 기기별 훅
 ## 공통 설정과 훅
 
 - `permissions.ask`로 `git push` 실행 전 확인을 받는다. `attribution.commit` 값은 빈 문자열로 두어 Claude 공동 작성자 표기를 생략한다. `pluginConfigs`는 `CLAUDE.md`와 `AGENTS.md`를 지침으로 읽도록 설정하고, `deniedMcpServers`는 claude.ai의 Google Drive 커넥터 연결을 차단한다.
-- `autoCompactWindow`는 자동 압축 기준을 300k 토큰으로 설정한다. 1M 컨텍스트 창의 기본값은 약 967k 토큰이어서 압축 전까지 긴 대화를 반복해서 읽게 된다. 데스크톱 앱에도 300k 기준이 적용되는지는 [`measure_procedures.py`](../skills/harness-tuning/scripts/measure_procedures.py)가 보여 주는 자동 압축 직전 크기로 확인한다.
 - `hooks.PreCompact`는 [`hooks/compact_instructions.md`](hooks/compact_instructions.md)를 요약 지시로 넘긴다. 압축한 뒤에도 사용자 요청·교정·결정 원문, 진행 단계, 검증 여부, 수정한 파일 경로가 남도록 한다.
 - `hooks.SessionStart`는 [`hooks/load_knowledge.py`](hooks/load_knowledge.py)로 프로젝트 기록과 세션 transcript 경로를 불러온다. `pitfalls.md`의 교정은 상황과 할 일을 한 줄로 줄이고, `decisions.md`의 결정은 앞부분을 요약으로 쓴다. 항목당 약 110자, 전체 4,500자 안에서 교정을 2,500자까지 먼저 싣고 남은 자리에 최근 결정부터 싣는다. 빠진 항목 수와 원본 경로도 알려 주므로 해당 작업을 할 때 전문을 읽을 수 있다. 작업을 마치면 `distiller`가 기록을 갱신한다.
 - `hooks.PreToolUse`는 Bash 명령 실행 전 [`hooks/block_pr_attribution.py`](hooks/block_pr_attribution.py)를 호출한다. `gh pr create/edit` 또는 `gh api`로 PR을 만들거나 수정할 때 본문에 “Generated with Claude Code”가 있으면 종료 코드 `2`로 막는다. 직접 지정한 본문, `--body-file`, `-F body=@파일`, `--input`의 PR 본문을 확인한다.
