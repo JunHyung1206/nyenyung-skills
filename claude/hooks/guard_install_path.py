@@ -11,15 +11,12 @@ import os
 from pathlib import Path
 import sys
 
-from shell_commands import is_separator, tokens, without_comments
+from shell_commands import expand, git_subcommand, located_commands
 
 MESSAGE = (
     "설치 경로 {install}는 모든 세션이 쓰는 하네스라 main에 두고 고치지 않는다. "
     "worktree를 만들어(`git -C {install} worktree add -b <브랜치> .claude/worktrees/<이름> main`) 그 안에서 고친다."
 )
-PREFIXES = {"if", "then", "elif", "else", "do", "!", "command", "env"}
-CD_OPTIONS = {"-L", "-P", "-e", "-@", "--"}
-GIT_VALUED_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 
 
 def install_path():
@@ -33,10 +30,6 @@ def in_install_checkout(path, install):
     return not path.is_relative_to(install / ".claude" / "worktrees")
 
 
-def expand(value):
-    return Path(os.path.expandvars(os.path.expanduser(value)))
-
-
 def leaves_main(args):
     # `git switch main` and `git checkout main` bring the checkout back; any other checkout or switch
     # moves it to another branch or rewrites working-tree files.
@@ -44,51 +37,15 @@ def leaves_main(args):
     return words != ["main"]
 
 
-def run(command, cwd, install):
-    """Return (blocked, cwd after the command) for one simple command."""
-    for index, token in enumerate(command):
-        if token in PREFIXES or ("=" in token and not token.startswith("-")):
-            continue
-        if token == "cd":
-            targets = [arg for arg in command[index + 1:] if arg not in CD_OPTIONS]
-            if targets[:1] == ["-"]:
-                return False, cwd
-            return False, cwd / expand(targets[0] if targets else "~")
-        if Path(token).name != "git":
-            return False, cwd
-        args = command[index + 1:]
-        where = cwd
-        while args and args[0].startswith("-"):
-            option = args.pop(0)
-            if option in GIT_VALUED_OPTIONS and args:
-                value = args.pop(0)
-                if option == "-C":
-                    where = where / expand(value)
-        if args[:1] in (["checkout"], ["switch"]) and leaves_main(args[1:]):
-            return in_install_checkout(where, install), cwd
-        return False, cwd
-    return False, cwd
+def blocks_git(words, cwd, install):
+    if Path(words[0]).name != "git":
+        return False
+    args, where = git_subcommand(words, cwd)
+    return args[:1] in (["checkout"], ["switch"]) and leaves_main(args[1:]) and in_install_checkout(where, install)
 
 
 def blocks_bash(text, cwd, install):
-    # A subshell `( ... )` keeps its `cd` to itself, so the directory before `(` comes back after `)`.
-    outer = []
-    command = []
-    for token in tokens(without_comments(text)) + [";"]:
-        if not is_separator(token):
-            command.append(token)
-            continue
-        if command:
-            blocked, cwd = run(command, cwd, install)
-            if blocked:
-                return True
-            command = []
-        for character in token:
-            if character == "(":
-                outer.append(cwd)
-            elif character == ")" and outer:
-                cwd = outer.pop()
-    return False
+    return any(blocks_git(words, where, install) for words, where in located_commands(text, cwd))
 
 
 def main():

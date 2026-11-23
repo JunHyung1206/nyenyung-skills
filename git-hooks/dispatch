@@ -1,16 +1,32 @@
 #!/bin/sh
 # 전역 core.hooksPath에 연결되는 git 훅이다. 훅 이름마다 이 파일을 가리키는 링크를 둔다.
-# commit-msg에서는 AI 도구가 붙이는 공동 작성자 줄을 지운다.
+# commit-msg에서는 AI 도구가 붙이는 공동 작성자 줄을 지우고, repo_rules.py에 적은 저장소의 커밋 제목을 검사한다.
+# pre-push에서는 같은 저장소의 push 대상 브랜치 이름을 검사한다.
 # 전역 훅이 저장소의 .git/hooks를 가리지 않도록 같은 이름의 로컬 훅이 있으면 이어서 실행한다.
 name=$(basename "$0")
+rules="$(dirname "$0")/repo_rules.py"
 
 if [ "$name" = commit-msg ]; then
   tmp="$1.agent-harness"
   grep -v -i -E '^co-authored-by:[[:space:]]*(claude|codex)([[:space:]]|$)' "$1" > "$tmp"
   mv "$tmp" "$1"
+  python3 "$rules" commit-msg "$1" || exit 1
 fi
 
 local_hook="$(git rev-parse --git-common-dir)/hooks/$name"
+
+if [ "$name" = pre-push ]; then
+  # 로컬 pre-push 훅도 push할 ref 목록을 stdin으로 받으므로 한 번 읽어 두 곳에 넘긴다.
+  refs=$(cat)
+  send_refs() { [ -z "$refs" ] || printf '%s\n' "$refs"; }
+  send_refs | python3 "$rules" pre-push "$@" || exit 1
+  if [ -x "$local_hook" ]; then
+    send_refs | "$local_hook" "$@"
+    exit $?
+  fi
+  exit 0
+fi
+
 if [ -x "$local_hook" ]; then
   exec "$local_hook" "$@"
 fi

@@ -88,6 +88,8 @@ cd ~/source/agent-harness
 
 설치 경로의 `main`을 여러 세션이 함께 읽습니다. 변경은 별도 worktree의 작업 브랜치에서 시작하고 `main`을 대상으로 PR을 엽니다. Claude의 [설치 경로 보호 훅](claude/hooks/guard_install_path.py)이 설치 경로에서 직접 고치는 작업을 막습니다. 브랜치 이름은 `feat/<주제>`, `fix/<주제>`, `refactor/<주제>`, `docs/<주제>`처럼 짓습니다.
 
+전역 Git 훅이 [저장소별 규칙](git-hooks/repo_rules.py)으로 커밋 제목(`<type>(<scope>): <한글 요약>`)과 push하는 브랜치 이름을 검사하고, Claude 훅이 PR 대상 브랜치 `main`과 PR 제목을 검사합니다. 다른 저장소의 규칙도 이 파일의 `RULES`에 추가합니다.
+
 PR에는 변경한 계기, 선택한 규칙과 적용 범위, 검증 결과를 적습니다. 작성에 관여하지 않은 리뷰어가 결정과 근거를 검토하고, 병합은 저장소 소유자가 결정합니다. 에이전트가 원격으로 push할 때는 해당 작업에 대한 사용자 승인을 먼저 받습니다. [PR 양식](.github/pull_request_template.md)
 
 ## 상세 문서

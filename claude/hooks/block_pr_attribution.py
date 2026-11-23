@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-from shell_commands import commands, without_comments
+from shell_commands import arguments, commands, without_comments
 
 
 ATTRIBUTION = re.compile(r"Generated with \[?Claude Code|claude\.com/claude-code", re.IGNORECASE)
@@ -51,22 +51,6 @@ def command_bodies(text):
         yield from bodies(part)
     for substitution in QUOTED_SUBSTITUTION.finditer(text):
         yield from command_bodies(substitution[1])
-
-
-def arguments(tokens, valued_options):
-    words = []
-    options = []
-    remaining = iter(tokens)
-    for token in remaining:
-        flag, equals, value = token.partition("=")
-        if flag not in valued_options and token.startswith("-") and not token.startswith("--"):
-            if token[:2] in valued_options and len(token) > 2:
-                flag, equals, value = token[:2], "=", token[2:].removeprefix("=")
-        if flag in valued_options:
-            options.append((flag, value if equals else next(remaining, "")))
-        elif not token.startswith("-"):
-            words.append(token)
-    return words, options
 
 
 def file_text(name, stdin=""):
