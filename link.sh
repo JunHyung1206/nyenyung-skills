@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 이 저장소를 원본으로 Codex·Claude 개인 하네스 경로에 심볼릭 링크를 건다.
+# 이 저장소를 원본으로 Codex·Claude·Gemini 개인 하네스 경로에 심볼릭 링크를 건다.
 #   ./link.sh          링크 생성·갱신
 #   ./link.sh --check  바꾸지 않고 상태만 확인
 set -euo pipefail
@@ -7,6 +7,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")" && pwd)"
 CODEX="${CODEX_HOME:-$HOME/.codex}"
 CLAUDE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+GEMINI="$HOME/.gemini"
 BACKUP="$HOME/.agent-harness-backup/$(date +%Y%m%d-%H%M%S)"
 CHECK=false
 [[ "${1:-}" == "--check" ]] && CHECK=true
@@ -17,6 +18,7 @@ pairs=(
   "$REPO/AGENTS.md|$CODEX/AGENTS.md"
   "$REPO/codex/rules|$CODEX/rules"
   "$REPO/claude/CLAUDE.md|$CLAUDE/CLAUDE.md"
+  "$REPO/gemini/GEMINI.md|$GEMINI/GEMINI.md"
 )
 for dir in "$REPO"/skills/*/; do
   name="$(basename "$dir")"
@@ -25,6 +27,11 @@ done
 # 서브에이전트는 Claude만 쓴다. 도구가 설치한 다른 에이전트와 같은 폴더에 있으므로 파일 단위로 링크한다.
 for file in "$REPO"/claude/agents/*.md; do
   pairs+=("$file|$CLAUDE/agents/$(basename "$file")")
+done
+# Claude 워커를 지휘하는 스킬은 Gemini만 쓴다. skills/에 두면 워커인 Claude도 읽으므로 따로 둔다.
+for dir in "$REPO"/gemini/skills/*/; do
+  name="$(basename "$dir")"
+  pairs+=("$REPO/gemini/skills/$name|$GEMINI/skills/$name")
 done
 
 link() {
@@ -59,7 +66,7 @@ for pair in "${pairs[@]}"; do
 done
 
 # 저장소에서 지운 스킬·에이전트를 가리키는 링크를 정리한다.
-for entry in "$CODEX"/skills/* "$CLAUDE"/skills/* "$CLAUDE"/agents/*; do
+for entry in "$CODEX"/skills/* "$CLAUDE"/skills/* "$CLAUDE"/agents/* "$GEMINI"/skills/*; do
   [[ -L "$entry" && "$(readlink "$entry")" == "$REPO/"* && ! -e "$entry" ]] || continue
   if $CHECK; then
     echo "dangling: $entry"

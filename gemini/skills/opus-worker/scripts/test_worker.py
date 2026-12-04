@@ -1,0 +1,206 @@
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+
+WORKER = Path(__file__).resolve().parent / "worker"
+
+# claude 대신 실행된다. 받은 인자를 기록하고, 워커처럼 커밋 하나와 커밋하지 않은 변경을 남긴다.
+STUB = """#!/usr/bin/env python3
+import json, os, subprocess, sys
+calls = os.environ["STUB_CALLS"]
+with open(calls, "a", encoding="utf-8") as file:
+    file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd()}) + "\\n")
+print("워커 보고", flush=True)
+if os.environ.get("STUB_HANG") == "1":
+    import time
+    time.sleep(60)
+if os.environ.get("STUB_EDIT") == "1":
+    with open("app.txt", "a", encoding="utf-8") as file:
+        file.write("committed\\n")
+    subprocess.run(["git", "commit", "-qam", "work"], check=True)
+    with open("app.txt", "a", encoding="utf-8") as file:
+        file.write("uncommitted\\n")
+    open("new.txt", "w").close()
+sys.exit(int(os.environ.get("STUB_EXIT", "0")))
+"""
+
+
+class WorkerTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name).resolve()
+        self.home = self.root / "home"
+        self.repo = self.root / "shop"
+        bin_dir = self.root / "bin"
+        for path in (self.home, self.repo, bin_dir):
+            path.mkdir()
+        stub = bin_dir / "claude"
+        stub.write_text(STUB, encoding="utf-8")
+        stub.chmod(0o755)
+        self.calls = self.root / "calls.jsonl"
+        self.environment = {
+            **os.environ,
+            "HOME": str(self.home),
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "STUB_CALLS": str(self.calls),
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+        }
+        self.git("init", "-q", "-b", "main")
+        (self.repo / "app.txt").write_text("base\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "init")
+        self.task = self.home / ".orchestra/shop/feat-12-login"
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(
+            ["git", *args], cwd=cwd or self.repo, env=self.environment, capture_output=True, text=True, check=True,
+        ).stdout
+
+    def worker(self, *args, stdin=None, cwd=None, **environment):
+        return subprocess.run(
+            [WORKER, *args], cwd=cwd or self.repo, env={**self.environment, **environment},
+            input=stdin, capture_output=True, text=True,
+        )
+
+    def last_call(self):
+        return json.loads(self.calls.read_text(encoding="utf-8").splitlines()[-1])
+
+    def test_new_runs_one_worker_on_its_own_branch_and_returns_three_lines(self):
+        result = self.worker("new", "feat/12-login", "-", stdin="목표: 로그인\n", STUB_EDIT="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "status: finished", f"worktree: {self.task / 'wt'}", f"report: {self.task / 'report-0.md'}",
+        ])
+        self.assertEqual((self.task / "report-0.md").read_text(encoding="utf-8"), "워커 보고\n")
+
+        call = self.last_call()
+        args = call["args"]
+        self.assertEqual(Path(call["cwd"]), self.task / "wt")
+        self.assertEqual(args[:2], ["-p", "목표: 로그인"])
+        self.assertEqual(args[args.index("--model") + 1], "opus")
+        self.assertEqual(args[args.index("--permission-prompts") + 1], "none")
+        self.assertIn("워커로 일한다", args[args.index("--append-system-prompt") + 1])
+        self.assertEqual(args[args.index("--session-id") + 1], (self.task / "session").read_text().strip())
+
+        # 워커의 커밋은 요청한 이름의 브랜치에만 있고, 원래 체크아웃은 그대로다.
+        self.assertEqual(self.git("log", "--format=%s", "feat/12-login").splitlines(), ["work", "init"])
+        self.assertEqual(self.git("log", "--format=%s", "main").splitlines(), ["init"])
+        self.assertEqual(self.git("status", "--short"), "")
+
+    def test_new_starts_from_the_checkout_it_is_called_in(self):
+        # 사용자가 작업 중인 linked worktree에서 부르면, 메인 체크아웃이 아니라 그 워크트리의 커밋에서 갈라진다.
+        current = self.root / "current"
+        self.git("worktree", "add", "-q", str(current), "-b", "feat/current")
+        self.git("commit", "-q", "--allow-empty", "-m", "ahead of main", cwd=current)
+        result = self.worker("new", "feat/12-login", "-", stdin="브리핑\n", cwd=current, STUB_EDIT="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.git("log", "--format=%s", "feat/12-login").splitlines(), ["work", "ahead of main", "init"],
+        )
+        self.assertNotIn("ahead of main", self.worker("diff", "feat/12-login").stdout)
+
+    def test_new_leaves_no_record_when_the_brief_cannot_be_read(self):
+        result = self.worker("new", "feat/12-login", str(self.root / "missing.md"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.task.exists())
+        self.assertEqual(self.worker("new", "feat/12-login", "-", stdin="브리핑\n").returncode, 0)
+
+    def test_status_tells_a_killed_worker_from_a_running_one(self):
+        process = subprocess.Popen(
+            [WORKER, "new", "feat/12-login", "-"], cwd=self.repo, env={**self.environment, "STUB_HANG": "1"},
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+        self.addCleanup(process.wait)
+        process.stdin.write("브리핑\n".encode())
+        process.stdin.close()
+        deadline = time.monotonic() + 10
+        while not self.calls.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: running")
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: dead")
+
+    def test_unknown_name_is_reported(self):
+        for command in ("status", "diff", "rm", "fix"):
+            with self.subTest(command=command):
+                result = self.worker(command, "feat/none", "지시")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("feat/none", result.stderr)
+
+    def test_a_same_named_repository_cannot_touch_this_workers_record(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_EDIT="1")
+        other = self.root / "elsewhere/shop"
+        other.mkdir(parents=True)
+        self.git("init", "-q", "-b", "main", cwd=other)
+        self.git("commit", "-q", "--allow-empty", "-m", "init", cwd=other)
+        for command in ("diff", "fix", "rm", "status"):
+            with self.subTest(command=command):
+                result = self.worker(command, "feat/12-login", "지시", cwd=other)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(str(self.repo), result.stderr)
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
+        self.assertTrue((self.task / "wt/new.txt").exists())
+
+    def test_fix_resumes_the_same_session_and_keeps_each_round(self):
+        self.worker("new", "feat/12-login", "-", stdin="목표: 로그인\n")
+        session = (self.task / "session").read_text().strip()
+        # 워크트리 안에서 불러도 같은 워커를 찾는다.
+        result = self.worker("fix", "feat/12-login", "테스트 실패를 고친다", cwd=self.task / "wt", STUB_EXIT="3")
+        self.assertEqual(result.returncode, 3)
+        self.assertEqual(result.stdout.splitlines()[0], "status: failed(3)")
+        args = self.last_call()["args"]
+        self.assertEqual(args[:4], ["-p", "테스트 실패를 고친다", "--resume", session])
+        # 재개한 세션은 권한 옵션을 물려받지 않으므로 매번 다시 넘긴다.
+        self.assertIn("--allowedTools", args)
+        self.assertIn("--disallowedTools", args)
+        self.assertTrue((self.task / "report-0.md").exists())
+        self.assertTrue((self.task / "report-1.md").exists())
+        self.assertIn(f"latest_report: {self.task / 'report-1.md'}", self.worker("status", "feat/12-login").stdout)
+
+    def test_new_refuses_a_name_already_used(self):
+        self.worker("new", "feat/12-login", "-", stdin="첫 브리핑\n")
+        result = self.worker("new", "feat/12-login", "-", stdin="둘째 브리핑\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual((self.task / "brief.md").read_text(encoding="utf-8"), "첫 브리핑\n")
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
+
+    def test_new_leaves_no_record_when_the_branch_exists(self):
+        self.git("branch", "feat/12-login")
+        result = self.worker("new", "feat/12-login", "-", stdin="브리핑\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("feat/12-login", result.stderr)
+        self.assertFalse(self.task.exists())
+        self.assertFalse(self.calls.exists())
+
+    def test_diff_shows_committed_and_uncommitted_work_since_the_start(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_EDIT="1")
+        diff = self.worker("diff", "feat/12-login").stdout
+        self.assertIn("+committed", diff)
+        self.assertIn("+uncommitted", diff)
+        self.assertIn("?? new.txt", diff)
+
+    def test_rm_removes_a_clean_worktree_and_keeps_the_branch(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n")
+        worktree = Path(self.worker("path", "feat/12-login").stdout.strip())
+        self.assertTrue(worktree.is_dir())
+        self.assertEqual(self.worker("rm", "feat/12-login").returncode, 0)
+        self.assertFalse(worktree.exists())
+        self.assertIn("feat/12-login", self.git("branch", "--list", "feat/12-login"))
+
+    def test_rm_keeps_a_worktree_with_uncommitted_work(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_EDIT="1")
+        self.assertNotEqual(self.worker("rm", "feat/12-login").returncode, 0)
+        self.assertTrue((self.task / "wt/new.txt").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

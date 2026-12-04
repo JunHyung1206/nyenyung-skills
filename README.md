@@ -34,7 +34,7 @@ npx skills@latest add JunHyung1206/nyenyung-skills
 
 ### 전역 지침·리뷰어·훅까지 설치
 
-플러그인과 skills.sh는 스킬을 설치합니다. 공통 작업 지침, Codex 실행 규칙, Claude 리뷰어와 훅, 전역 Git 훅을 함께 적용하려면 [전체 하네스 설치](#전체-하네스-설치와-관리)를 사용하세요.
+플러그인과 skills.sh는 스킬을 설치합니다. 공통 작업 지침, Codex 실행 규칙, Claude 리뷰어와 훅, 전역 Git 훅, [Gemini 오케스트레이터 설정](#gemini가-claude-워커를-지휘하게-하기)을 함께 적용하려면 [전체 하네스 설치](#전체-하네스-설치와-관리)를 사용하세요.
 
 ## 이 하네스로 해결하는 문제
 
@@ -83,6 +83,15 @@ cd ~/source/agent-harness
 - 설치 경로의 `main`에서 `git pull --ff-only && ./install.sh`로 최신 하네스를 적용합니다. 현재 체크아웃을 다시 적용하려면 `./install.sh`를 실행합니다.
 - 스킬 문구의 변경은 이미 연결된 파일에 바로 반영됩니다. 스킬이나 Claude 서브에이전트를 추가·삭제했거나 링크가 끊겼다면 `./link.sh`를 실행합니다. 연결 상태만 확인하려면 `./link.sh --check`를 씁니다.
 - Codex에서 명령을 항상 허용하면 `codex/rules/default.rules`가 바뀔 수 있습니다. 커밋 전에 `git diff`에서 확인합니다.
+
+## Gemini가 Claude 워커를 지휘하게 하기
+
+사람은 Gemini와만 대화하고, 구현은 Gemini가 띄운 Claude Opus 워커가 합니다. 작업 하나를 워커 하나가 새 워크트리와 새 브랜치에서 처음부터 끝까지 하므로, 서로 독립적인 PR 크기 작업을 나눠 맡길 때 씁니다.
+
+- 전체 하네스 설치가 `~/.gemini/GEMINI.md`와 `~/.gemini/skills/opus-worker`를 연결합니다. `~/.gemini/GEMINI.md`에 이미 다른 내용이 있으면 `link.sh`가 건너뛰므로 [`gemini/GEMINI.md`](gemini/GEMINI.md)의 내용을 직접 합칩니다.
+- Gemini는 [opus-worker 스킬](gemini/skills/opus-worker/SKILL.md)의 절차대로 작업을 나누고, 브리핑을 써서 [`worker`](gemini/skills/opus-worker/scripts/worker)로 워커를 띄우고, 완료 조건 명령과 diff로 결과를 직접 확인한 뒤 보고합니다.
+- 워커는 `claude -p --model opus`로 뜨는 Claude Code 세션이라 이 하네스의 `AGENTS.md`, 리뷰어, 훅을 그대로 따릅니다. 워커에게 허용하는 셸 명령은 `worker`의 `ALLOW`에 적습니다.
+- 워커의 브리핑, 세션 ID, 회차별 보고서, 워크트리는 `~/.orchestra/<저장소>/<브랜치>/`에 남습니다.
 
 ## 브랜치와 PR
 

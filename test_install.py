@@ -31,6 +31,7 @@ class InstallTests(unittest.TestCase):
             "install.sh", "link.sh", "AGENTS.md", "codex/rules/default.rules",
             "claude/CLAUDE.md", "claude/agents/code-reviewer.md", "claude/install_settings.py",
             "git-hooks/dispatch", "skills/task-framing/SKILL.md",
+            "gemini/GEMINI.md", "gemini/skills/opus-worker/SKILL.md",
         ):
             target = self.checkout / file
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -44,6 +45,7 @@ class InstallTests(unittest.TestCase):
         self.codex_link = self.root / "codex/AGENTS.md"
         self.environment = {
             **os.environ,
+            "HOME": str(self.root),
             "CLAUDE_CONFIG_DIR": str(self.claude_config),
             "CODEX_HOME": str(self.root / "codex"),
             "GIT_CONFIG_GLOBAL": str(self.git_config),
@@ -70,6 +72,12 @@ class InstallTests(unittest.TestCase):
         self.install()
         self.assertEqual(self.settings.read_bytes(), initial)
         self.assertTrue(self.codex_link.is_symlink())
+        self.assertEqual(
+            (self.root / ".gemini/GEMINI.md").read_text(), (self.checkout / "gemini/GEMINI.md").read_text(),
+        )
+        self.assertEqual(
+            (self.root / ".gemini/skills/opus-worker").resolve(), (self.checkout / "gemini/skills/opus-worker").resolve(),
+        )
         self.assertIn("hooksPath", self.git_config.read_text())
 
         self.write(self.template, {"hooks": {"PreToolUse": [group("harness-v2")]}, "autoCompactWindow": 300000})
