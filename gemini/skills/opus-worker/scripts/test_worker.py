@@ -14,7 +14,7 @@ STUB = """#!/usr/bin/env python3
 import json, os, subprocess, sys
 calls = os.environ["STUB_CALLS"]
 with open(calls, "a", encoding="utf-8") as file:
-    file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd()}) + "\\n")
+    file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid()}) + "\\n")
 print("워커 보고", flush=True)
 if os.environ.get("STUB_HANG") == "1":
     import time
@@ -99,13 +99,18 @@ class WorkerTests(unittest.TestCase):
         # 사용자가 작업 중인 linked worktree에서 부르면, 메인 체크아웃이 아니라 그 워크트리의 커밋에서 갈라진다.
         current = self.root / "current"
         self.git("worktree", "add", "-q", str(current), "-b", "feat/current")
-        self.git("commit", "-q", "--allow-empty", "-m", "ahead of main", cwd=current)
+        (current / "ahead.txt").write_text("ahead\n", encoding="utf-8")
+        self.git("add", "-A", cwd=current)
+        self.git("commit", "-qm", "ahead of main", cwd=current)
         result = self.worker("new", "feat/12-login", "-", stdin="브리핑\n", cwd=current, STUB_EDIT="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             self.git("log", "--format=%s", "feat/12-login").splitlines(), ["work", "ahead of main", "init"],
         )
-        self.assertNotIn("ahead of main", self.worker("diff", "feat/12-login").stdout)
+        # diff의 기준도 그 커밋이라, 사용자가 이미 해 둔 변경은 워커의 변경으로 나오지 않는다.
+        diff = self.worker("diff", "feat/12-login").stdout
+        self.assertIn("+committed", diff)
+        self.assertNotIn("ahead.txt", diff)
 
     def test_new_leaves_no_record_when_the_brief_cannot_be_read(self):
         result = self.worker("new", "feat/12-login", str(self.root / "missing.md"))
@@ -128,6 +133,26 @@ class WorkerTests(unittest.TestCase):
         os.killpg(process.pid, signal.SIGKILL)
         process.wait()
         self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: dead")
+
+    def test_a_terminated_worker_command_stops_its_worker(self):
+        process = subprocess.Popen(
+            [WORKER, "new", "feat/12-login", "-"], cwd=self.repo, env={**self.environment, "STUB_HANG": "1"},
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+        self.addCleanup(process.wait)
+        self.addCleanup(lambda: process.poll() is None and os.killpg(process.pid, signal.SIGKILL))
+        process.stdin.write("브리핑\n".encode())
+        process.stdin.close()
+        deadline = time.monotonic() + 10
+        while not self.calls.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        claude = self.last_call()["pid"]
+        os.kill(process.pid, signal.SIGTERM)  # 프로세스 그룹이 아니라 worker 명령 하나만 끝낸다.
+        output = process.communicate(timeout=10)[0].decode()
+        with self.assertRaises(ProcessLookupError):
+            os.kill(claude, 0)
+        self.assertEqual(output.splitlines()[0], "status: failed(143)")
+        self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: failed(143)")
 
     def test_unknown_name_is_reported(self):
         for command in ("status", "diff", "rm", "fix"):
@@ -195,6 +220,13 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(self.worker("rm", "feat/12-login").returncode, 0)
         self.assertFalse(worktree.exists())
         self.assertIn("feat/12-login", self.git("branch", "--list", "feat/12-login"))
+        # 워크트리가 없는 워커에는 재작업을 시키지 않는다.
+        for command in ("fix", "diff", "rm"):
+            with self.subTest(command=command):
+                result = self.worker(command, "feat/12-login", "지시")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("feat/12-login", result.stderr)
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
 
     def test_rm_keeps_a_worktree_with_uncommitted_work(self):
         self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_EDIT="1")

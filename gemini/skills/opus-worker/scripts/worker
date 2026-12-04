@@ -32,21 +32,30 @@ need_task() {
   # 기록 경로는 저장소 폴더 이름으로 정하므로, 이름만 같은 다른 저장소의 워커를 건드리지 않게 한다.
   [[ "$(cat "$dir/repo")" == "$root" ]] || { echo "'$name' 기록은 다른 저장소의 것: $(cat "$dir/repo")" >&2; exit 1; }
 }
+# 끝났지만 부모가 거두지 않은 프로세스(좀비)는 살아 있는 것으로 치지 않는다.
+alive() { local state; state="$(ps -o stat= -p "$1" 2>/dev/null)" && [[ -n "$state" && "$state" != Z* ]]; }
 need_worktree() { need_task; [[ -d "$wt" ]] || { echo "'$name' 워크트리는 이미 제거됨: $wt" >&2; exit 1; }; }
 
 run_worker() {  # run_worker <프롬프트> <보고서 파일> <세션 옵션...>
-  local prompt="$1" report="$2" code=0; shift 2
+  local prompt="$1" report="$2" code=0 child; shift 2
   echo "running" > "$dir/status"
   echo $$ > "$dir/pid"
   (
-    cd "$wt" && claude -p "$prompt" "$@" \
+    cd "$wt" && exec claude -p "$prompt" "$@" \
       --model opus \
       --permission-mode acceptEdits \
       --permission-prompts none \
       --append-system-prompt "$(cat "$rules")" \
       --allowedTools "${ALLOW[@]}" \
       --disallowedTools "${DENY[@]}"
-  ) > "$report" 2>&1 || code=$?
+  ) > "$report" 2>&1 &
+  child=$!
+  # 셸 도구의 시간 제한 등으로 이 스크립트가 종료 신호를 받으면 워커도 끝낸다.
+  # 남은 워커가 같은 워크트리를 계속 고치는 동안 재작업을 시키지 않게 한다.
+  trap 'kill "$child" 2>/dev/null' TERM INT HUP
+  wait "$child" || code=$?
+  trap - TERM INT HUP
+  wait "$child" 2>/dev/null || true
   # finished는 워커 프로세스가 끝났다는 뜻이다. 작업 성공은 오케스트레이터가 따로 확인한다.
   if [[ "$code" -eq 0 ]]; then echo "finished" > "$dir/status"; else echo "failed($code)" > "$dir/status"; fi
   # 워커 출력은 보고서 파일에만 남기고, 오케스트레이터에게는 세 줄만 돌려준다.
@@ -89,7 +98,7 @@ case "$cmd" in
     need_task
     state="$(cat "$dir/status")"
     # 워커가 끝나야 상태를 고쳐 쓰므로, 중간에 죽은 워커는 프로세스가 살아 있는지로 가려낸다.
-    if [[ "$state" == "running" ]] && ! kill -0 "$(cat "$dir/pid")" 2>/dev/null; then state="dead"; fi
+    if [[ "$state" == "running" ]] && ! alive "$(cat "$dir/pid")"; then state="dead"; fi
     latest="$(find "$dir" -maxdepth 1 -name 'report-*.md' | sort -V | tail -n 1)"
     echo "status: $state"
     echo "worktree: $wt"

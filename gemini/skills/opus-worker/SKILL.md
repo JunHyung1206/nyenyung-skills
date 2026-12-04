@@ -35,5 +35,5 @@ description: 독립적인 완결 단위의 코드 구현·리팩터링을 Claude
 
 ## 그 밖의 명령
 
-- `~/.gemini/skills/opus-worker/scripts/worker status <브랜치>`: 상태와 가장 최근 보고서 경로. 백그라운드로 띄운 워커를 확인할 때 쓴다. `dead`는 워커가 끝나기 전에 프로세스가 죽었다는 뜻이다.
+- `~/.gemini/skills/opus-worker/scripts/worker status <브랜치>`: 상태와 가장 최근 보고서 경로. 백그라운드로 띄운 워커를 확인할 때 쓴다. `dead`는 워커가 끝나기 전에 명령이 강제 종료됐다는 뜻이다. 그 워크트리에 남은 `claude` 프로세스가 없는지 확인한 뒤 재작업을 시킨다.
 - 워커의 브리핑, 세션 ID, 회차별 보고서(`report-0.md`, 재작업은 `report-1.md`부터)는 `~/.orchestra/<저장소>/<브랜치>/`에 남는다.
