@@ -14,7 +14,7 @@ STUB = """#!/usr/bin/env python3
 import json, os, subprocess, sys
 calls = os.environ["STUB_CALLS"]
 with open(calls, "a", encoding="utf-8") as file:
-    file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid()}) + "\\n")
+    file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid(), "worker_env": os.environ.get("AGENT_HARNESS_WORKER")}) + "\\n")
 print("워커 보고", flush=True)
 if os.environ.get("STUB_HANG") == "1":
     import time
@@ -84,6 +84,7 @@ class WorkerTests(unittest.TestCase):
         call = self.last_call()
         args = call["args"]
         self.assertEqual(Path(call["cwd"]), self.task / "wt")
+        self.assertEqual(call["worker_env"], "1")
         self.assertEqual(args[:2], ["-p", "목표: 로그인"])
         self.assertEqual(args[args.index("--model") + 1], "opus")
         self.assertEqual(args[args.index("--permission-prompts") + 1], "none")
@@ -124,11 +125,20 @@ class WorkerTests(unittest.TestCase):
             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
         )
         self.addCleanup(process.wait)
+        self.addCleanup(lambda: process.poll() is None and os.killpg(process.pid, signal.SIGKILL))
         process.stdin.write("브리핑\n".encode())
         process.stdin.close()
         deadline = time.monotonic() + 10
         while not self.calls.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
+        self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: running")
+        # ps가 좀비(Z) 상태를 보고하면 살아 있는 프로세스로 치지 않는다.
+        ps_stub = self.root / "bin/ps"
+        ps_stub.write_text("#!/usr/bin/env bash\necho ' Z+'\n", encoding="utf-8")
+        ps_stub.chmod(0o755)
+        self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: dead")
+        # macOS 샌드박스처럼 setuid ps 실행이 막혀도(exit 126) 살아 있는 워커는 running으로 본다.
+        ps_stub.write_text("#!/usr/bin/env bash\nexit 126\n", encoding="utf-8")
         self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: running")
         os.killpg(process.pid, signal.SIGKILL)
         process.wait()
@@ -143,6 +153,7 @@ class WorkerTests(unittest.TestCase):
         self.addCleanup(lambda: process.poll() is None and os.killpg(process.pid, signal.SIGKILL))
         process.stdin.write("브리핑\n".encode())
         process.stdin.close()
+        process.stdin = None  # Python 3.9의 communicate()가 이미 닫힌 stdin을 flush하다 실패하지 않게 비운다.
         deadline = time.monotonic() + 10
         while not self.calls.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -182,7 +193,9 @@ class WorkerTests(unittest.TestCase):
         result = self.worker("fix", "feat/12-login", "테스트 실패를 고친다", cwd=self.task / "wt", STUB_EXIT="3")
         self.assertEqual(result.returncode, 3)
         self.assertEqual(result.stdout.splitlines()[0], "status: failed(3)")
-        args = self.last_call()["args"]
+        call = self.last_call()
+        args = call["args"]
+        self.assertEqual(call["worker_env"], "1")
         self.assertEqual(args[:4], ["-p", "테스트 실패를 고친다", "--resume", session])
         # 재개한 세션은 권한 옵션을 물려받지 않으므로 매번 다시 넘긴다.
         self.assertIn("--allowedTools", args)

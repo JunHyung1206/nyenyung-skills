@@ -8,15 +8,26 @@
 #   worker rm     <브랜치>                    워크트리 제거 (브랜치와 기록은 남김)
 set -euo pipefail
 
+# 비로그인 셸(앱·에이전트)에서는 Homebrew나 ~/.local/bin이 PATH에 빠질 수 있다. 기존 PATH를 앞세워 테스트 스텁을 가리지 않는다.
+for bin_dir in "$HOME/.local/bin" "/opt/homebrew/bin" "/usr/local/bin"; do
+  [[ -d "$bin_dir" && ":$PATH:" != *":$bin_dir:"* ]] && PATH="$PATH:$bin_dir"
+done
+
 # 워커가 묻지 않고 실행할 셸 명령. 여기 없는 명령은 --permission-prompts none 때문에 기다리지 않고 거부된다.
+# Claude Code의 `Bash(cmd *)`는 인자 없는 bare 명령과 어긋날 수 있어 bare 형태를 함께 적는다.
 ALLOW=(
   "Bash(./gradlew *)" "Bash(mvn *)"
-  "Bash(npm ci)" "Bash(npm test *)" "Bash(npm run *)" "Bash(pnpm *)"
-  "Bash(pytest *)" "Bash(python3 -m unittest *)"
-  "Bash(git status)" "Bash(git diff *)" "Bash(git add *)" "Bash(git commit *)"
+  "Bash(npm ci)" "Bash(npm test)" "Bash(npm test *)" "Bash(npm run *)" "Bash(pnpm *)"
+  "Bash(pytest)" "Bash(pytest *)" "Bash(python3 -m unittest *)"
+  "Bash(git status)" "Bash(git status *)" "Bash(git diff)" "Bash(git diff *)"
+  "Bash(git log)" "Bash(git log *)" "Bash(git add *)" "Bash(git commit *)"
 )
 # 위 범위에 들어가지만 밖으로 내보내는 명령. 거부가 허용보다 우선한다.
-DENY=("Bash(./gradlew publish *)" "Bash(mvn deploy *)" "Bash(pnpm publish *)")
+DENY=(
+  "Bash(./gradlew publish)" "Bash(./gradlew publish *)"
+  "Bash(mvn deploy)" "Bash(mvn deploy *)"
+  "Bash(pnpm publish)" "Bash(pnpm publish *)"
+)
 
 usage() { echo "사용법: worker new|fix|diff|status|path|rm <브랜치> [...]" >&2; exit 1; }
 cmd="${1:-}"; name="${2:-}"
@@ -33,7 +44,21 @@ need_task() {
   [[ "$(cat "$dir/repo")" == "$root" ]] || { echo "'$name' 기록은 다른 저장소의 것: $(cat "$dir/repo")" >&2; exit 1; }
 }
 # 끝났지만 부모가 거두지 않은 프로세스(좀비)는 살아 있는 것으로 치지 않는다.
-alive() { local state; state="$(ps -o stat= -p "$1" 2>/dev/null)" && [[ -n "$state" && "$state" != Z* ]]; }
+# macOS 샌드박스처럼 setuid ps 실행이 막힌 환경에서는 kill -0 결과로 판정한다.
+alive() {
+  kill -0 "$1" 2>/dev/null || return 1
+  local state rc=0
+  state="$(ps -o stat= -p "$1" 2>/dev/null)" || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
+    state="${state#"${state%%[![:space:]]*}"}"
+    [[ -n "$state" && "$state" != Z* ]]
+  elif [[ "$rc" -eq 1 ]]; then
+    return 1
+  else
+    return 0
+  fi
+}
+need_claude() { command -v claude >/dev/null 2>&1 || { echo "claude 명령을 찾을 수 없음 (PATH=$PATH)" >&2; exit 1; }; }
 need_worktree() { need_task; [[ -d "$wt" ]] || { echo "'$name' 워크트리는 이미 제거됨: $wt" >&2; exit 1; }; }
 
 run_worker() {  # run_worker <프롬프트> <보고서 파일> <세션 옵션...>
@@ -41,6 +66,7 @@ run_worker() {  # run_worker <프롬프트> <보고서 파일> <세션 옵션...
   echo "running" > "$dir/status"
   echo $$ > "$dir/pid"
   (
+    export AGENT_HARNESS_WORKER=1
     cd "$wt" && exec claude -p "$prompt" "$@" \
       --model opus \
       --permission-mode acceptEdits \
@@ -68,6 +94,7 @@ run_worker() {  # run_worker <프롬프트> <보고서 파일> <세션 옵션...
 case "$cmd" in
   new)
     [[ ! -e "$dir" ]] || { echo "'$name' 기록이 이미 있음: $dir" >&2; exit 1; }
+    need_claude
     brief="$(cat "${3:--}")"
     base="$(git rev-parse HEAD)"
     mkdir -p "$dir"
@@ -85,6 +112,7 @@ case "$cmd" in
     ;;
   fix)
     need_worktree
+    need_claude
     [[ -n "${3:-}" ]] || { echo "수정 지시가 필요함: worker fix <브랜치> \"<지시>\"" >&2; exit 1; }
     round="$(find "$dir" -maxdepth 1 -name 'report-*.md' | wc -l | tr -d ' ')"
     run_worker "$3" "$dir/report-$round.md" --resume "$(cat "$dir/session")"

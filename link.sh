@@ -29,9 +29,10 @@ for file in "$REPO"/claude/agents/*.md; do
   pairs+=("$file|$CLAUDE/agents/$(basename "$file")")
 done
 # Claude 워커를 지휘하는 스킬은 Gemini만 쓴다. skills/에 두면 워커인 Claude도 읽으므로 따로 둔다.
+# Gemini CLI는 ~/.gemini/skills, Antigravity는 ~/.gemini/config/skills에서 전역 스킬을 읽는다.
 for dir in "$REPO"/gemini/skills/*/; do
   name="$(basename "$dir")"
-  pairs+=("$REPO/gemini/skills/$name|$GEMINI/skills/$name")
+  pairs+=("$REPO/gemini/skills/$name|$GEMINI/skills/$name" "$REPO/gemini/skills/$name|$GEMINI/config/skills/$name")
 done
 
 link() {
@@ -66,7 +67,7 @@ for pair in "${pairs[@]}"; do
 done
 
 # 저장소에서 지운 스킬·에이전트를 가리키는 링크를 정리한다.
-for entry in "$CODEX"/skills/* "$CLAUDE"/skills/* "$CLAUDE"/agents/* "$GEMINI"/skills/*; do
+for entry in "$CODEX"/skills/* "$CLAUDE"/skills/* "$CLAUDE"/agents/* "$GEMINI"/skills/* "$GEMINI"/config/skills/*; do
   [[ -L "$entry" && "$(readlink "$entry")" == "$REPO/"* && ! -e "$entry" ]] || continue
   if $CHECK; then
     echo "dangling: $entry"
