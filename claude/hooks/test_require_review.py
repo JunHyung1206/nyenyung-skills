@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -52,12 +53,15 @@ class RequireReviewHookTests(unittest.TestCase):
     def code(self, name="app/service.py"):
         return str(self.project / name)
 
-    def run_hook(self, *records, event=None):
+    def run_hook(self, *records, event=None, env=None):
         self.transcript.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
         if event is None:
             event = {"transcript_path": str(self.transcript), "cwd": str(self.project), "stop_hook_active": False}
         payload = event if isinstance(event, str) else json.dumps(event)
-        result = subprocess.run([sys.executable, str(HOOK)], input=payload, text=True, capture_output=True)
+        hook_env = {**os.environ, **(env or {})}
+        if env is None or "AGENT_HARNESS_WORKER" not in env:
+            hook_env.pop("AGENT_HARNESS_WORKER", None)
+        result = subprocess.run([sys.executable, str(HOOK)], input=payload, text=True, capture_output=True, env=hook_env)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
@@ -165,6 +169,11 @@ class RequireReviewHookTests(unittest.TestCase):
         records = (human(), use("Edit", file_path=self.code()))
         event = {"transcript_path": str(self.transcript), "cwd": str(self.project), "stop_hook_active": True}
         self.assertEqual(self.run_hook(*records, event=event), "")
+
+    def test_worker_session_skips_review_block(self):
+        records = (human(), use("Edit", file_path=self.code()))
+        self.assertEqual(self.run_hook(*records, env={"AGENT_HARNESS_WORKER": "1"}), "")
+        self.assertEqual(json.loads(self.run_hook(*records, env={"AGENT_HARNESS_WORKER": "0"}))["decision"], "block")
 
     def test_unreadable_input_does_not_block(self):
         missing = {"transcript_path": str(self.root / "missing.jsonl"), "cwd": str(self.project)}

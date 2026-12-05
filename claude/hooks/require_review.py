@@ -8,7 +8,7 @@ AGENTS.md는 코드를 바꾼 작업의 최종 보고 전에 work-reviewer를 �
 보기 때문에, 오류로 끝난 호출, 결과 레코드가 없는 호출, 백그라운드로 돌다 failed·killed·stopped로 끝난 호출은 세지 않는다.
 백그라운드 리뷰가 아직 돌고 있으면 막지 않는다. 끝나면 하네스가 Claude를 다시 깨우고, 그 뒤의 Stop에서 다시 본다.
 작업 중간이거나 리뷰를 뺄 이유가 있으면 Claude가 그 이유를 밝히고 마치면 된다.
-stop_hook_active이면 다시 막지 않는다. Bash로 고친 파일과 cwd 밖의 파일은 보지 않는다.
+stop_hook_active이면 다시 막지 않는다. AGENT_HARNESS_WORKER=1로 띄운 헤드리스 워커 세션은 오케스트레이터가 직접 검증하므로 막지 않는다. Bash로 고친 파일과 cwd 밖의 파일은 보지 않는다.
 origin이 없는 예전 형식의 user 기록도 사람 메시지로 보고 턴 경계로 센다.
 transcript 형식은 문서화되지 않아 읽지 못하면 막지 않고, 언제나 0으로 끝난다.
 """
@@ -115,6 +115,8 @@ def needs_review(records, project):
 
 
 def main():
+    if os.environ.get("AGENT_HARNESS_WORKER") == "1":
+        return
     try:
         event = json.load(sys.stdin)
     except json.JSONDecodeError:
