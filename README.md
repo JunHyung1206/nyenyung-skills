@@ -86,12 +86,12 @@ cd ~/source/agent-harness
 
 ## Gemini가 Claude 워커를 지휘하게 하기
 
-사람은 Gemini와만 대화하고, 구현은 Gemini가 띄운 Claude Opus 워커가 합니다. 작업 하나를 워커 하나가 새 워크트리와 새 브랜치에서 처음부터 끝까지 하므로, 서로 독립적인 PR 크기 작업을 나눠 맡길 때 씁니다.
+사람은 Gemini(Antigravity) 하나와만 대화하고, 코드 구현·다각도 리뷰·페르소나 위임은 Gemini가 로컬 `claude` CLI(`--model opus`) 워커를 띄워 처리합니다. Antigravity 내장 `swarm`·`invoke_subagent`(브라우저 조작용 `browser` 제외) 대신 로컬 `claude`를 쓰도록 `gemini/GEMINI.md`와 스킬에 고정했습니다.
 
 - 전체 하네스 설치가 `~/.gemini/GEMINI.md`와 전역 스킬(`~/.gemini/skills/opus-worker`, Antigravity용 `~/.gemini/config/skills/opus-worker`)을 연결합니다. `~/.gemini/GEMINI.md`에 이미 다른 내용이 있으면 `link.sh`가 건너뛰므로 [`gemini/GEMINI.md`](gemini/GEMINI.md)의 내용을 직접 합칩니다.
-- Gemini는 [opus-worker 스킬](gemini/skills/opus-worker/SKILL.md)의 절차대로 작업을 나누고, 브리핑을 써서 [`worker`](gemini/skills/opus-worker/scripts/worker)로 워커를 띄우고, 완료 조건 명령과 diff로 결과를 직접 확인한 뒤 보고합니다. Antigravity처럼 샌드박스가 있는 도구에서는 `worker`가 네트워크(`claude`)와 `~/.orchestra/`에 접근하므로 샌드박스 밖에서 실행하거나 허용 목록에 넣습니다.
-- 워커는 `claude -p --model opus`로 뜨는 Claude Code 세션입니다. 결과 검증은 오케스트레이터가 맡으므로 `AGENT_HARNESS_WORKER=1`로 Stop 리뷰 훅(`require_review.py`)과 내부 리뷰어 호출을 생략합니다. 워커에게 허용하는 셸 명령은 `worker`의 `ALLOW`에 적습니다.
-- 워커의 브리핑, 세션 ID, 회차별 보고서, 워크트리는 `~/.orchestra/<저장소>/<브랜치>/`에 남습니다.
+- Gemini는 [opus-worker 스킬](gemini/skills/opus-worker/SKILL.md)의 절차대로 [`worker`](gemini/skills/opus-worker/scripts/worker)를 호출합니다. 코드 수정은 `worker new`(git 워크트리 격리), 파일 수정 없는 리뷰·분석·페르소나 병렬 실행은 `worker run`(읽기 전용, git 밖에서도 동작)을 씁니다. Antigravity처럼 샌드박스가 있는 도구에서는 `worker`가 네트워크(`claude`)와 `~/.orchestra/`에 접근하므로 샌드박스 밖에서 실행하거나 허용 목록에 넣습니다.
+- 워커는 `claude -p --model opus`로 뜨는 Claude Code 세션입니다. 결과 검증은 오케스트레이터가 맡으므로 `AGENT_HARNESS_WORKER=1`로 Stop 리뷰 훅(`require_review.py`)과 내부 리뷰어 호출을 생략합니다. 워커에게 허용하는 셸 명령은 `worker`의 `ALLOW`·`READ_ALLOW`에 적습니다.
+- 워커의 브리핑, 세션 ID, 회차별 보고서, 워크트리는 `~/.orchestra/<저장소 또는 폴더>/<이름>/`에 남습니다.
 
 ## 브랜치와 PR
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Gemini 오케스트레이터가 Claude Opus 워커를 띄운다. 워커 하나 = 작업 하나 = 워크트리 하나 = 브랜치 하나.
-#   worker new    <브랜치> <브리핑파일 | ->   지금 서 있는 체크아웃의 HEAD에서 새 워크트리를 만들어 워커 실행 (-: 표준입력)
-#   worker fix    <브랜치> "<수정 지시>"      같은 워커 세션에 재작업 지시
-#   worker diff   <브랜치>                    시작 커밋 대비 변경 (커밋하지 않은 것 포함)
-#   worker status <브랜치>                    상태와 가장 최근 보고서 경로
-#   worker path   <브랜치>                    워크트리 경로
-#   worker rm     <브랜치>                    워크트리 제거 (브랜치와 기록은 남김)
+# Gemini 오케스트레이터가 로컬 Claude Opus 워커를 띄운다.
+#   worker new    <브랜치> <브리핑파일 | ->   지금 서 있는 체크아웃의 HEAD에서 새 워크트리를 만들어 구현 워커 실행 (-: 표준입력)
+#   worker run    <이름>   <브리핑파일 | ->   워크트리 없이 현재 폴더에서 읽기 전용 워커 실행 (리뷰·분석·페르소나용)
+#   worker fix    <이름>   "<추가/수정 지시>" 같은 워커 세션에 후속 지시
+#   worker diff   <브랜치>                    시작 커밋 대비 변경 (커밋하지 않은 것 포함, new 워커 전용)
+#   worker status <이름>                      상태와 가장 최근 보고서 경로
+#   worker path   <이름>                      워커 작업 경로
+#   worker rm     <이름>                      워크트리 제거(new: 브랜치·기록 유지) 또는 기록 제거(run)
 set -euo pipefail
 
 # 비로그인 셸(앱·에이전트)에서는 Homebrew나 ~/.local/bin이 PATH에 빠질 수 있다. 기존 PATH를 앞세워 테스트 스텁을 가리지 않는다.
@@ -28,19 +29,35 @@ DENY=(
   "Bash(mvn deploy)" "Bash(mvn deploy *)"
   "Bash(pnpm publish)" "Bash(pnpm publish *)"
 )
+# 읽기 전용 워커(run)에 허용할 도구와 읽기 전용 git 명령.
+READ_ALLOW=(
+  "Read" "Grep" "Glob"
+  "Bash(git status)" "Bash(git status *)" "Bash(git diff)" "Bash(git diff *)"
+  "Bash(git log)" "Bash(git log *)"
+)
 
-usage() { echo "사용법: worker new|fix|diff|status|path|rm <브랜치> [...]" >&2; exit 1; }
+usage() { echo "사용법: worker new|run|fix|diff|status|path|rm <이름> [...]" >&2; exit 1; }
 cmd="${1:-}"; name="${2:-}"
 [[ -n "$cmd" && -n "$name" ]] || usage
 
-rules="$(cd "$(dirname "$0")/../references" && pwd)/worker-rules.md"
-root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+ref_dir="$(cd "$(dirname "$0")/../references" && pwd)"
+rules="$ref_dir/worker-rules.md"
+run_rules="$ref_dir/run-rules.md"
+if git_common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+  root="$(dirname "$git_common")"
+  in_git=1
+else
+  root="$(pwd -P)"
+  in_git=0
+fi
 dir="$HOME/.orchestra/$(basename "$root")/${name//\//-}"
 wt="$dir/wt"
 
+need_git() { [[ "$in_git" -eq 1 ]] || { echo "git 저장소 안에서 실행해야 함" >&2; exit 1; }; }
+task_mode() { [[ -f "$dir/mode" ]] && cat "$dir/mode" || echo "worktree"; }
 need_task() {
   [[ -d "$dir" ]] || { echo "'$name' 워커가 없음: $dir" >&2; exit 1; }
-  # 기록 경로는 저장소 폴더 이름으로 정하므로, 이름만 같은 다른 저장소의 워커를 건드리지 않게 한다.
+  # 기록 경로는 저장소·폴더 이름으로 정하므로, 이름만 같은 다른 경로의 워커를 건드리지 않게 한다.
   [[ "$(cat "$dir/repo")" == "$root" ]] || { echo "'$name' 기록은 다른 저장소의 것: $(cat "$dir/repo")" >&2; exit 1; }
 }
 # 끝났지만 부모가 거두지 않은 프로세스(좀비)는 살아 있는 것으로 치지 않는다.
@@ -59,22 +76,38 @@ alive() {
   fi
 }
 need_claude() { command -v claude >/dev/null 2>&1 || { echo "claude 명령을 찾을 수 없음 (PATH=$PATH)" >&2; exit 1; }; }
-need_worktree() { need_task; [[ -d "$wt" ]] || { echo "'$name' 워크트리는 이미 제거됨: $wt" >&2; exit 1; }; }
+need_worktree() {
+  need_task
+  [[ "$(task_mode)" == "worktree" ]] || { echo "'$name'은 읽기 전용(run) 워커라 워크트리가 없음" >&2; exit 1; }
+  [[ -d "$wt" ]] || { echo "'$name' 워크트리는 이미 제거됨: $wt" >&2; exit 1; }
+}
 
-run_worker() {  # run_worker <프롬프트> <보고서 파일> <세션 옵션...>
-  local prompt="$1" report="$2" code=0 child; shift 2
+run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 파일> <세션 옵션...>
+  local mode="$1" workdir="$2" prompt="$3" report="$4" code=0 child; shift 4
   echo "running" > "$dir/status"
   echo $$ > "$dir/pid"
-  (
-    export AGENT_HARNESS_WORKER=1
-    cd "$wt" && exec claude -p "$prompt" "$@" \
-      --model opus \
-      --permission-mode acceptEdits \
-      --permission-prompts none \
-      --append-system-prompt "$(cat "$rules")" \
-      --allowedTools "${ALLOW[@]}" \
-      --disallowedTools "${DENY[@]}"
-  ) > "$report" 2>&1 &
+  if [[ "$mode" == "run" ]]; then
+    (
+      export AGENT_HARNESS_WORKER=1
+      cd "$workdir" && exec claude -p "$prompt" "$@" \
+        --model opus \
+        --tools "Read,Grep,Glob,Bash" \
+        --permission-prompts none \
+        --append-system-prompt "$(cat "$run_rules")" \
+        --allowedTools "${READ_ALLOW[@]}"
+    ) > "$report" 2>&1 &
+  else
+    (
+      export AGENT_HARNESS_WORKER=1
+      cd "$workdir" && exec claude -p "$prompt" "$@" \
+        --model opus \
+        --permission-mode acceptEdits \
+        --permission-prompts none \
+        --append-system-prompt "$(cat "$rules")" \
+        --allowedTools "${ALLOW[@]}" \
+        --disallowedTools "${DENY[@]}"
+    ) > "$report" 2>&1 &
+  fi
   child=$!
   # 셸 도구의 시간 제한 등으로 이 스크립트가 종료 신호를 받으면 워커도 끝낸다.
   # 남은 워커가 같은 워크트리를 계속 고치는 동안 재작업을 시키지 않게 한다.
@@ -86,13 +119,14 @@ run_worker() {  # run_worker <프롬프트> <보고서 파일> <세션 옵션...
   if [[ "$code" -eq 0 ]]; then echo "finished" > "$dir/status"; else echo "failed($code)" > "$dir/status"; fi
   # 워커 출력은 보고서 파일에만 남기고, 오케스트레이터에게는 세 줄만 돌려준다.
   echo "status: $(cat "$dir/status")"
-  echo "worktree: $wt"
+  if [[ "$mode" == "run" ]]; then echo "cwd: $workdir"; else echo "worktree: $workdir"; fi
   echo "report: $report"
   return "$code"
 }
 
 case "$cmd" in
   new)
+    need_git
     [[ ! -e "$dir" ]] || { echo "'$name' 기록이 이미 있음: $dir" >&2; exit 1; }
     need_claude
     brief="$(cat "${3:--}")"
@@ -101,6 +135,8 @@ case "$cmd" in
     printf '%s\n' "$brief" > "$dir/brief.md"
     echo "$base" > "$dir/base"
     echo "$root" > "$dir/repo"
+    echo "worktree" > "$dir/mode"
+    echo "$wt" > "$dir/cwd"
     if ! git -C "$root" worktree add "$wt" -b "$name" "$base" > "$dir/worktree.log" 2>&1; then
       cat "$dir/worktree.log" >&2
       rm -rf "$dir"
@@ -108,14 +144,36 @@ case "$cmd" in
     fi
     sid="$(python3 -c 'import uuid; print(uuid.uuid4())')"
     echo "$sid" > "$dir/session"
-    run_worker "$brief" "$dir/report-0.md" --session-id "$sid"
+    run_worker worktree "$wt" "$brief" "$dir/report-0.md" --session-id "$sid"
+    ;;
+  run)
+    [[ ! -e "$dir" ]] || { echo "'$name' 기록이 이미 있음: $dir" >&2; exit 1; }
+    need_claude
+    brief="$(cat "${3:--}")"
+    workdir="$(pwd -P)"
+    mkdir -p "$dir"
+    printf '%s\n' "$brief" > "$dir/brief.md"
+    echo "$root" > "$dir/repo"
+    echo "run" > "$dir/mode"
+    echo "$workdir" > "$dir/cwd"
+    sid="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+    echo "$sid" > "$dir/session"
+    run_worker run "$workdir" "$brief" "$dir/report-0.md" --session-id "$sid"
     ;;
   fix)
-    need_worktree
+    need_task
+    mode="$(task_mode)"
+    if [[ "$mode" == "run" ]]; then
+      workdir="$(cat "$dir/cwd")"
+      [[ -d "$workdir" ]] || { echo "'$name' 작업 경로가 없음: $workdir" >&2; exit 1; }
+    else
+      need_worktree
+      workdir="$wt"
+    fi
     need_claude
-    [[ -n "${3:-}" ]] || { echo "수정 지시가 필요함: worker fix <브랜치> \"<지시>\"" >&2; exit 1; }
+    [[ -n "${3:-}" ]] || { echo "수정 지시가 필요함: worker fix <이름> \"<지시>\"" >&2; exit 1; }
     round="$(find "$dir" -maxdepth 1 -name 'report-*.md' | wc -l | tr -d ' ')"
-    run_worker "$3" "$dir/report-$round.md" --resume "$(cat "$dir/session")"
+    run_worker "$mode" "$workdir" "$3" "$dir/report-$round.md" --resume "$(cat "$dir/session")"
     ;;
   diff)
     need_worktree
@@ -124,20 +182,31 @@ case "$cmd" in
     ;;
   status)
     need_task
+    mode="$(task_mode)"
     state="$(cat "$dir/status")"
     # 워커가 끝나야 상태를 고쳐 쓰므로, 중간에 죽은 워커는 프로세스가 살아 있는지로 가려낸다.
     if [[ "$state" == "running" ]] && ! alive "$(cat "$dir/pid")"; then state="dead"; fi
     latest="$(find "$dir" -maxdepth 1 -name 'report-*.md' | sort -V | tail -n 1)"
     echo "status: $state"
-    echo "worktree: $wt"
+    if [[ "$mode" == "run" ]]; then echo "cwd: $(cat "$dir/cwd")"; else echo "worktree: $wt"; fi
     echo "latest_report: ${latest:-none}"
     ;;
   path)
-    echo "$wt"
+    if [[ -f "$dir/cwd" ]]; then cat "$dir/cwd"; else echo "$wt"; fi
     ;;
   rm)
-    need_worktree
-    git -C "$root" worktree remove "$wt"
+    need_task
+    if [[ "$(task_mode)" == "run" ]]; then
+      if [[ "$(cat "$dir/status" 2>/dev/null || true)" == "running" ]] && alive "$(cat "$dir/pid")"; then
+        echo "'$name' 워커가 아직 실행 중임" >&2
+        exit 1
+      fi
+      rm -rf "$dir"
+    else
+      need_worktree
+      need_git
+      git -C "$root" worktree remove "$wt"
+    fi
     ;;
   *)
     usage

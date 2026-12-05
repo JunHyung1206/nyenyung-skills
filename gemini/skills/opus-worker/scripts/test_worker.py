@@ -246,6 +246,69 @@ class WorkerTests(unittest.TestCase):
         self.assertNotEqual(self.worker("rm", "feat/12-login").returncode, 0)
         self.assertTrue((self.task / "wt/new.txt").exists())
 
+    def test_run_executes_read_only_worker_outside_git_and_supports_fix_and_rm(self):
+        docs = self.root / "resume"
+        docs.mkdir()
+        task = self.home / ".orchestra/resume/recruiter"
+
+        # git 밖에서 worker new는 실패하고 기록을 남기지 않는다.
+        bad = self.worker("new", "feat/nope", "-", stdin="브리핑\n", cwd=docs)
+        self.assertEqual(bad.returncode, 1)
+        self.assertFalse((self.home / ".orchestra/resume/feat-nope").exists())
+
+        result = self.worker("run", "recruiter", "-", stdin="역할: 스크리너\n", cwd=docs)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "status: finished", f"cwd: {docs}", f"report: {task / 'report-0.md'}",
+        ])
+        call = self.last_call()
+        args = call["args"]
+        self.assertEqual(Path(call["cwd"]), docs)
+        self.assertEqual(call["worker_env"], "1")
+        self.assertEqual(args[args.index("--model") + 1], "opus")
+        self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob,Bash")
+        self.assertNotIn("--permission-mode", args)
+        self.assertIn("읽기 전용 워커", args[args.index("--append-system-prompt") + 1])
+
+        # run 워커에는 diff가 없고, path와 status는 원래 작업 폴더를 돌려준다.
+        self.assertEqual(self.worker("diff", "recruiter", cwd=docs).returncode, 1)
+        self.assertEqual(Path(self.worker("path", "recruiter", cwd=docs).stdout.strip()), docs)
+        self.assertEqual(self.worker("status", "recruiter", cwd=docs).stdout.splitlines(), [
+            "status: finished", f"cwd: {docs}", f"latest_report: {task / 'report-0.md'}",
+        ])
+
+        # fix는 같은 세션을 읽기 전용 도구 구성 그대로 재개한다.
+        session = (task / "session").read_text(encoding="utf-8").strip()
+        follow = self.worker("fix", "recruiter", "보강해서 다시 봐줘", cwd=docs)
+        self.assertEqual(follow.returncode, 0, follow.stderr)
+        follow_args = self.last_call()["args"]
+        self.assertEqual(follow_args[:4], ["-p", "보강해서 다시 봐줘", "--resume", session])
+        self.assertEqual(follow_args[follow_args.index("--tools") + 1], "Read,Grep,Glob,Bash")
+        self.assertTrue((task / "report-1.md").exists())
+
+        # rm으로 기록을 정리하면 같은 이름으로 다시 실행할 수 있다.
+        self.assertEqual(self.worker("rm", "recruiter", cwd=docs).returncode, 0)
+        self.assertFalse(task.exists())
+        self.assertEqual(self.worker("run", "recruiter", "-", stdin="재실행\n", cwd=docs).returncode, 0)
+
+    def test_run_rm_refuses_while_worker_is_still_running(self):
+        docs = self.root / "resume"
+        docs.mkdir()
+        process = subprocess.Popen(
+            [WORKER, "run", "cto", "-"], cwd=docs, env={**self.environment, "STUB_HANG": "1"},
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+        self.addCleanup(process.wait)
+        self.addCleanup(lambda: process.poll() is None and os.killpg(process.pid, signal.SIGKILL))
+        process.stdin.write("역할: CTO\n".encode())
+        process.stdin.close()
+        deadline = time.monotonic() + 10
+        while not self.calls.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        result = self.worker("rm", "cto", cwd=docs)
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue((self.home / ".orchestra/resume/cto").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
