@@ -66,7 +66,6 @@ npx skills@latest add JunHyung1206/nyenyung-skills
 | 학습 노트 정리, 강의 노트 다듬기, 교재 함께 공부하기 | [note](skills/note/SKILL.md), [lecture-note-refine](skills/lecture-note-refine/SKILL.md), [study-coach](skills/study-coach/SKILL.md) |
 | Obsidian 기록 찾기·저장, 노트용 그림 만들기 | [obsidian-recall](skills/obsidian-recall/SKILL.md), [obsidian-save](skills/obsidian-save/SKILL.md), [vault-diagram](skills/vault-diagram/SKILL.md) |
 | 문서에 넣을 사례 그림 만들기 | [case-figure](skills/case-figure/SKILL.md) |
-| toadzip 공고 PDF 보정, 브랜치와 PR 규칙 적용 | [toadzip-pdf-correction](skills/toadzip-pdf-correction/SKILL.md), [toadzip-pr-flow](skills/toadzip-pr-flow/SKILL.md) |
 
 ## 전체 하네스 설치와 관리
 
