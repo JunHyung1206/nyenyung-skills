@@ -53,12 +53,11 @@ class CheckPrRulesTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("--head develop", result.stderr)
 
-    def test_harness_pr_targets_main_without_issue_number(self):
-        ok = "gh pr create --base main --title 'feat(hooks): 저장소 규칙 훅 추가'"
-        self.assertEqual(self.run_hook(ok, cwd=self.harness).returncode, 0)
-        result = self.run_hook("gh pr create --base develop --title 'feat(hooks): 저장소 규칙 훅 추가'", cwd=self.harness)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("PR 대상 브랜치는 main", result.stderr)
+    def test_harness_has_commit_rules_but_no_pr_rules(self):
+        for command in ("gh pr create --title wip", "gh pr create --base develop --title wip", "gh pr edit 3 --base x"):
+            self.assertEqual(self.run_hook(command, cwd=self.harness).returncode, 0, command)
+        # 커밋·브랜치 규칙은 그대로라 훅 건너뛰기는 막는다.
+        self.assertEqual(self.run_hook("git commit --no-verify -m x", cwd=self.harness).returncode, 2)
 
     def test_edit_checks_only_given_fields(self):
         self.assertEqual(self.run_hook("gh pr edit 12 --add-label bug").returncode, 0)

@@ -26,7 +26,8 @@ def pr_errors(action, args, cwd):
     _, pairs = arguments(args, PR_OPTIONS)
     found = {PR_OPTIONS[flag]: value for flag, value in pairs if PR_OPTIONS[flag]}
     rules = rules_for_slug(found["repo"]) if "repo" in found else rules_for_dir(cwd)
-    if not rules:
+    # 커밋·브랜치 규칙만 있고 PR 규칙(`pr_base`)이 없는 저장소는 PR을 검사하지 않는다.
+    if not rules or "pr_base" not in rules:
         return []
     base = found.get("base")
     release = rules.get("release")

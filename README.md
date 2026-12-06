@@ -4,7 +4,7 @@
 
 ## 설치
 
-이 GitHub 비공개 저장소를 읽을 수 있도록 터미널에서 Git 인증을 먼저 설정하세요. 같은 에이전트에 여러 방식으로 설치하면 스킬이 중복되므로 아래에서 한 가지를 고르세요.
+같은 에이전트에 여러 방식으로 설치하면 스킬이 중복되므로 아래에서 한 가지를 고르세요.
 
 ### Claude Code · 스킬 플러그인
 
@@ -86,20 +86,20 @@ cd ~/source/agent-harness
 
 ## Gemini가 Claude 워커를 지휘하게 하기
 
-사람은 Gemini(Antigravity) 하나와만 대화하고, 코드 구현·다각도 리뷰·페르소나 위임은 Gemini가 로컬 `claude` CLI(`--model opus`) 워커를 띄워 처리합니다. Antigravity 내장 `swarm`·`invoke_subagent`(브라우저 조작용 `browser` 제외) 대신 로컬 `claude`를 쓰도록 `gemini/GEMINI.md`와 스킬에 고정했습니다.
+사람은 Gemini(Antigravity) 하나와만 대화합니다. Gemini는 요청을 PR 하나 크기의 작업이나 질문 하나로 나눠 로컬 `claude` CLI 워커에게 맡기고 결과를 모읍니다. 맡은 작업의 조사, 설계, 단계 나누기, 구현, 테스트, 리뷰는 워커가 끝까지 책임집니다. Antigravity 내장 `swarm`·`invoke_subagent`(브라우저 조작용 `browser` 제외) 대신 로컬 `claude`를 쓰도록 `gemini/GEMINI.md`와 스킬에 고정했습니다.
 
-- 전체 하네스 설치가 `~/.gemini/GEMINI.md`와 전역 스킬(`~/.gemini/skills/opus-worker`, Antigravity용 `~/.gemini/config/skills/opus-worker`)을 연결합니다. `~/.gemini/GEMINI.md`에 이미 다른 내용이 있으면 `link.sh`가 건너뛰므로 [`gemini/GEMINI.md`](gemini/GEMINI.md)의 내용을 직접 합칩니다.
-- Gemini는 [opus-worker 스킬](gemini/skills/opus-worker/SKILL.md)의 절차대로 [`worker`](gemini/skills/opus-worker/scripts/worker)를 호출합니다. 코드 수정은 `worker new`(git 워크트리 격리), 파일 수정 없는 리뷰·분석·페르소나 병렬 실행은 `worker run`(읽기 전용, git 밖에서도 동작)을 씁니다. Antigravity처럼 샌드박스가 있는 도구에서는 `worker`가 네트워크(`claude`)와 `~/.orchestra/`에 접근하므로 샌드박스 밖에서 실행하거나 허용 목록에 넣습니다.
-- 워커는 `claude -p --model opus`로 뜨는 Claude Code 세션입니다. 결과 검증은 오케스트레이터가 맡으므로 `AGENT_HARNESS_WORKER=1`로 Stop 리뷰 훅(`require_review.py`)과 내부 리뷰어 호출을 생략합니다. 워커에게 허용하는 셸 명령은 `worker`의 `ALLOW`·`READ_ALLOW`에 적습니다.
-- 워커의 브리핑, 세션 ID, 회차별 보고서, 워크트리는 `~/.orchestra/<저장소 또는 폴더>/<이름>/`에 남습니다.
+- 전체 하네스 설치가 `~/.gemini/GEMINI.md`와 전역 스킬을 연결합니다. `skills/`의 공용 스킬과 Gemini 전용 `opus-worker`가 `~/.gemini/skills/`와 Antigravity용 `~/.gemini/config/skills/`에 들어갑니다. `~/.gemini/GEMINI.md`에 이미 다른 내용이 있으면 `link.sh`가 건너뛰므로 [`gemini/GEMINI.md`](gemini/GEMINI.md)의 내용을 직접 합칩니다.
+- Gemini는 [opus-worker 스킬](gemini/skills/opus-worker/SKILL.md)의 절차대로 [`worker`](gemini/skills/opus-worker/scripts/worker)를 호출합니다. 코드 수정은 `worker new`(git 워크트리 격리), 파일 수정 없는 분석·진단·리뷰는 `worker run`(읽기 전용, git 밖에서도 동작)을 씁니다. Antigravity처럼 샌드박스가 있는 도구에서는 `worker`가 네트워크(`claude`)와 `~/.orchestra/`에 접근하므로 샌드박스 밖에서 실행하거나 허용 목록에 넣습니다.
+- 워커는 `claude -p`로 뜨는 Claude Code 세션이라 이 하네스의 `AGENTS.md`, 리뷰어, Stop 리뷰 훅을 그대로 따르고, 필요하면 서브에이전트로 일을 나눕니다. 모델은 `opus`가 기본이고 `WORKER_MODEL=fable`처럼 바꿉니다. 워커에게 허용하는 셸 명령은 `worker`의 `ALLOW`·`GIT_READ`에 적습니다.
+- 워커의 브리핑, 세션 ID, 모델, 회차별 보고서, 워크트리는 `~/.orchestra/<저장소 또는 폴더>/<이름>/`에 남습니다.
 
-## 브랜치와 PR
+## 브랜치와 병합
 
-설치 경로의 `main`을 여러 세션이 함께 읽습니다. 변경은 별도 worktree의 작업 브랜치에서 시작하고 `main`을 대상으로 PR을 엽니다. Claude의 [설치 경로 보호 훅](claude/hooks/guard_install_path.py)이 설치 경로에서 직접 고치는 작업을 막습니다. 브랜치 이름은 `feat/<주제>`, `fix/<주제>`, `refactor/<주제>`, `docs/<주제>`처럼 짓습니다.
+설치 경로의 `main`을 여러 세션이 함께 읽습니다. 변경은 별도 worktree의 작업 브랜치에서 하고, 리뷰를 마친 뒤 `main`에 fast-forward로 합쳐 push합니다. Claude의 [설치 경로 보호 훅](claude/hooks/guard_install_path.py)이 설치 경로에서 직접 고치는 작업을 막습니다. 브랜치 이름은 `feat/<주제>`, `fix/<주제>`, `refactor/<주제>`, `docs/<주제>`처럼 짓습니다.
 
-전역 Git 훅이 [저장소별 규칙](git-hooks/repo_rules.py)으로 커밋 제목(`<type>(<scope>): <한글 요약>`)과 push하는 브랜치 이름을 검사하고, Claude 훅이 PR 대상 브랜치 `main`과 PR 제목을 검사합니다. 다른 저장소의 규칙도 이 파일의 `RULES`에 추가합니다.
+공개 저장소라 대화 맥락이 그대로 남는 PR은 열지 않습니다. 변경과 그 이유는 커밋 메시지에 적고, 개인 프로젝트의 사정이나 대화 내용은 적지 않습니다. 에이전트가 원격으로 push할 때는 해당 작업에 대한 사용자 승인을 먼저 받습니다.
 
-PR에는 변경한 계기, 선택한 규칙과 적용 범위, 검증 결과를 적습니다. 작성에 관여하지 않은 리뷰어가 결정과 근거를 검토하고, 병합은 저장소 소유자가 결정합니다. 에이전트가 원격으로 push할 때는 해당 작업에 대한 사용자 승인을 먼저 받습니다. [PR 양식](.github/pull_request_template.md)
+전역 Git 훅이 [저장소별 규칙](git-hooks/repo_rules.py)으로 커밋 제목(`<type>(<scope>): <한글 요약>`)과 push하는 브랜치 이름을 검사합니다. PR 규칙(`pr_base`)을 둔 저장소에서는 Claude 훅이 PR 대상 브랜치와 PR 제목도 검사합니다. 다른 저장소의 규칙도 이 파일의 `RULES`에 추가합니다.
 
 ## 상세 문서
 

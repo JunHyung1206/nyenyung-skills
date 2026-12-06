@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Gemini 오케스트레이터가 로컬 Claude Opus 워커를 띄운다.
+# Gemini 오케스트레이터가 로컬 Claude 워커를 띄운다. 워커 하나가 맡은 작업 하나를 조사부터 리뷰까지 끝낸다.
+# 모델은 opus가 기본이고, 새 워커를 띄울 때 WORKER_MODEL=fable처럼 바꾼다. fix는 처음 띄운 모델을 잇는다.
 #   worker new    <브랜치> <브리핑파일 | ->   지금 서 있는 체크아웃의 HEAD에서 새 워크트리를 만들어 구현 워커 실행 (-: 표준입력)
 #   worker run    <이름>   <브리핑파일 | ->   워크트리 없이 현재 폴더에서 읽기 전용 워커 실행 (리뷰·분석·페르소나용)
 #   worker fix    <이름>   "<추가/수정 지시>" 같은 워커 세션에 후속 지시
@@ -16,12 +17,16 @@ done
 
 # 워커가 묻지 않고 실행할 셸 명령. 여기 없는 명령은 --permission-prompts none 때문에 기다리지 않고 거부된다.
 # Claude Code의 `Bash(cmd *)`는 인자 없는 bare 명령과 어긋날 수 있어 bare 형태를 함께 적는다.
+GIT_READ=(
+  "Bash(git status)" "Bash(git status *)" "Bash(git diff)" "Bash(git diff *)"
+  "Bash(git log)" "Bash(git log *)" "Bash(git show)" "Bash(git show *)" "Bash(git grep *)"
+  "Bash(git ls-files)" "Bash(git ls-files *)"
+)
 ALLOW=(
   "Bash(./gradlew *)" "Bash(mvn *)"
   "Bash(npm ci)" "Bash(npm test)" "Bash(npm test *)" "Bash(npm run *)" "Bash(pnpm *)"
   "Bash(pytest)" "Bash(pytest *)" "Bash(python3 -m unittest *)"
-  "Bash(git status)" "Bash(git status *)" "Bash(git diff)" "Bash(git diff *)"
-  "Bash(git log)" "Bash(git log *)" "Bash(git add *)" "Bash(git commit *)"
+  "${GIT_READ[@]}" "Bash(git add *)" "Bash(git commit *)"
 )
 # 위 범위에 들어가지만 밖으로 내보내는 명령. 거부가 허용보다 우선한다.
 DENY=(
@@ -30,11 +35,7 @@ DENY=(
   "Bash(pnpm publish)" "Bash(pnpm publish *)"
 )
 # 읽기 전용 워커(run)에 허용할 도구와 읽기 전용 git 명령.
-READ_ALLOW=(
-  "Read" "Grep" "Glob"
-  "Bash(git status)" "Bash(git status *)" "Bash(git diff)" "Bash(git diff *)"
-  "Bash(git log)" "Bash(git log *)"
-)
+READ_ALLOW=("Read" "Grep" "Glob" "${GIT_READ[@]}")
 
 usage() { echo "사용법: worker new|run|fix|diff|status|path|rm <이름> [...]" >&2; exit 1; }
 cmd="${1:-}"; name="${2:-}"
@@ -84,23 +85,23 @@ need_worktree() {
 
 run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 파일> <세션 옵션...>
   local mode="$1" workdir="$2" prompt="$3" report="$4" code=0 child; shift 4
+  local model; model="$(cat "$dir/model" 2>/dev/null || echo opus)"
   echo "running" > "$dir/status"
   echo $$ > "$dir/pid"
   if [[ "$mode" == "run" ]]; then
+    # Edit·Write 도구가 없어 서브에이전트도 파일을 고치지 못한다. Agent는 워커가 관점을 나눠 살피는 데 쓴다.
     (
-      export AGENT_HARNESS_WORKER=1
       cd "$workdir" && exec claude -p "$prompt" "$@" \
-        --model opus \
-        --tools "Read,Grep,Glob,Bash" \
+        --model "$model" \
+        --tools "Read,Grep,Glob,Bash,Agent" \
         --permission-prompts none \
         --append-system-prompt "$(cat "$run_rules")" \
         --allowedTools "${READ_ALLOW[@]}"
     ) > "$report" 2>&1 &
   else
     (
-      export AGENT_HARNESS_WORKER=1
       cd "$workdir" && exec claude -p "$prompt" "$@" \
-        --model opus \
+        --model "$model" \
         --permission-mode acceptEdits \
         --permission-prompts none \
         --append-system-prompt "$(cat "$rules")" \
@@ -136,6 +137,7 @@ case "$cmd" in
     echo "$base" > "$dir/base"
     echo "$root" > "$dir/repo"
     echo "worktree" > "$dir/mode"
+    echo "${WORKER_MODEL:-opus}" > "$dir/model"
     echo "$wt" > "$dir/cwd"
     if ! git -C "$root" worktree add "$wt" -b "$name" "$base" > "$dir/worktree.log" 2>&1; then
       cat "$dir/worktree.log" >&2
@@ -155,6 +157,7 @@ case "$cmd" in
     printf '%s\n' "$brief" > "$dir/brief.md"
     echo "$root" > "$dir/repo"
     echo "run" > "$dir/mode"
+    echo "${WORKER_MODEL:-opus}" > "$dir/model"
     echo "$workdir" > "$dir/cwd"
     sid="$(python3 -c 'import uuid; print(uuid.uuid4())')"
     echo "$sid" > "$dir/session"

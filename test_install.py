@@ -82,6 +82,11 @@ class InstallTests(unittest.TestCase):
             (self.root / ".gemini/config/skills/opus-worker").resolve(),
             (self.checkout / "gemini/skills/opus-worker").resolve(),
         )
+        # 공용 스킬은 Gemini도 읽는다.
+        for skills in (".gemini/skills", ".gemini/config/skills"):
+            self.assertEqual(
+                (self.root / skills / "task-framing").resolve(), (self.checkout / "skills/task-framing").resolve(),
+            )
         self.assertIn("hooksPath", self.git_config.read_text())
 
         self.write(self.template, {"hooks": {"PreToolUse": [group("harness-v2")]}, "autoCompactWindow": 300000})

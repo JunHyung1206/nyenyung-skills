@@ -20,16 +20,17 @@ pairs=(
   "$REPO/claude/CLAUDE.md|$CLAUDE/CLAUDE.md"
   "$REPO/gemini/GEMINI.md|$GEMINI/GEMINI.md"
 )
+# Gemini CLI는 ~/.gemini/skills, Antigravity는 ~/.gemini/config/skills에서 전역 스킬을 읽는다.
 for dir in "$REPO"/skills/*/; do
   name="$(basename "$dir")"
   pairs+=("$REPO/skills/$name|$CODEX/skills/$name" "$REPO/skills/$name|$CLAUDE/skills/$name")
+  pairs+=("$REPO/skills/$name|$GEMINI/skills/$name" "$REPO/skills/$name|$GEMINI/config/skills/$name")
 done
 # 서브에이전트는 Claude만 쓴다. 도구가 설치한 다른 에이전트와 같은 폴더에 있으므로 파일 단위로 링크한다.
 for file in "$REPO"/claude/agents/*.md; do
   pairs+=("$file|$CLAUDE/agents/$(basename "$file")")
 done
 # Claude 워커를 지휘하는 스킬은 Gemini만 쓴다. skills/에 두면 워커인 Claude도 읽으므로 따로 둔다.
-# Gemini CLI는 ~/.gemini/skills, Antigravity는 ~/.gemini/config/skills에서 전역 스킬을 읽는다.
 for dir in "$REPO"/gemini/skills/*/; do
   name="$(basename "$dir")"
   pairs+=("$REPO/gemini/skills/$name|$GEMINI/skills/$name" "$REPO/gemini/skills/$name|$GEMINI/config/skills/$name")

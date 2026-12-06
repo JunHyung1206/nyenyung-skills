@@ -83,6 +83,8 @@ class RepoRuleGitHookTests(unittest.TestCase):
             self.assertIn(branch, result.stderr)
         self.assertEqual(self.pre_push(HARNESS, f"refs/heads/x {SHA} refs/heads/feat/repo-rule-hooks {ZERO}\n").returncode, 0)
         self.assertEqual(self.pre_push(HARNESS, f"refs/heads/x {SHA} refs/heads/claude/x-1 {ZERO}\n").returncode, 1)
+        # 하네스는 PR 없이 main에 합쳐 push한다.
+        self.assertEqual(self.pre_push(HARNESS, f"refs/heads/main {SHA} refs/heads/main {ZERO}\n").returncode, 0)
 
     def test_pre_push_allows_deletes_tags_and_unlisted_remotes(self):
         self.assertEqual(self.pre_push(TOADZIP, f"(delete) {ZERO} refs/heads/claude/old {SHA}\n").returncode, 0)

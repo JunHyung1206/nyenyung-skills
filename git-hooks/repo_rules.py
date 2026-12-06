@@ -2,7 +2,7 @@
 """Commit title, branch name and PR base rules for the repositories listed in RULES.
 
 git calls this through `dispatch` for commit-msg and pre-push, and the Claude hook `check_pr_rules.py` imports it to
-check `gh pr create/edit`. Repositories that are not listed are not checked.
+check `gh pr create/edit` in repositories whose rules set `pr_base`. Repositories that are not listed are not checked.
 """
 
 import re
@@ -24,13 +24,12 @@ RULES = {
         # 운영 배포는 develop에서 main으로 PR을 연다. 제목 규칙은 CONTRIBUTING에 없어 검사하지 않는다.
         "release": {"head": "develop", "base": "main"},
     },
-    # README.md의 '브랜치와 PR'과 지금까지의 커밋 제목.
+    # README.md의 '브랜치와 병합'과 지금까지의 커밋 제목. PR 없이 작업 브랜치를 main에 합쳐 push하므로 PR 규칙이 없다.
     "junhyung1206/nyenyung-skills": {
         "title": rf"(?:{TYPES}){SCOPE}: .*[가-힣].*",
         "title_format": "<type>(<scope>): <한글 요약>",
-        "branch": rf"(?:{TYPES})/[a-z0-9]+(?:-[a-z0-9]+)*",
-        "branch_format": "<type>/<영문-kebab-case 주제> (예: feat/repo-rule-hooks)",
-        "pr_base": "main",
+        "branch": rf"main|(?:{TYPES})/[a-z0-9]+(?:-[a-z0-9]+)*",
+        "branch_format": "main 또는 <type>/<영문-kebab-case 주제> (예: feat/repo-rule-hooks)",
     },
 }
 

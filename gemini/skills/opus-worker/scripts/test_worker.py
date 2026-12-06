@@ -14,7 +14,7 @@ STUB = """#!/usr/bin/env python3
 import json, os, subprocess, sys
 calls = os.environ["STUB_CALLS"]
 with open(calls, "a", encoding="utf-8") as file:
-    file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid(), "worker_env": os.environ.get("AGENT_HARNESS_WORKER")}) + "\\n")
+    file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid()}) + "\\n")
 print("워커 보고", flush=True)
 if os.environ.get("STUB_HANG") == "1":
     import time
@@ -84,7 +84,6 @@ class WorkerTests(unittest.TestCase):
         call = self.last_call()
         args = call["args"]
         self.assertEqual(Path(call["cwd"]), self.task / "wt")
-        self.assertEqual(call["worker_env"], "1")
         self.assertEqual(args[:2], ["-p", "목표: 로그인"])
         self.assertEqual(args[args.index("--model") + 1], "opus")
         self.assertEqual(args[args.index("--permission-prompts") + 1], "none")
@@ -186,6 +185,26 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
         self.assertTrue((self.task / "wt/new.txt").exists())
 
+    def test_a_worker_keeps_the_model_it_was_started_with(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n", WORKER_MODEL="fable")
+        args = self.last_call()["args"]
+        self.assertEqual(args[args.index("--model") + 1], "fable")
+        # 재작업은 모델을 다시 지정하지 않아도 처음 띄운 모델로 잇는다.
+        self.worker("fix", "feat/12-login", "지시")
+        args = self.last_call()["args"]
+        self.assertEqual(args[args.index("--model") + 1], "fable")
+        # 모델을 적어 두지 않은 예전 기록은 opus로 잇는다.
+        (self.task / "model").unlink()
+        self.worker("fix", "feat/12-login", "지시")
+        args = self.last_call()["args"]
+        self.assertEqual(args[args.index("--model") + 1], "opus")
+
+        docs = self.root / "docs"
+        docs.mkdir()
+        self.worker("run", "diagnosis", "-", stdin="질문\n", cwd=docs, WORKER_MODEL="fable")
+        args = self.last_call()["args"]
+        self.assertEqual(args[args.index("--model") + 1], "fable")
+
     def test_fix_resumes_the_same_session_and_keeps_each_round(self):
         self.worker("new", "feat/12-login", "-", stdin="목표: 로그인\n")
         session = (self.task / "session").read_text().strip()
@@ -195,7 +214,6 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines()[0], "status: failed(3)")
         call = self.last_call()
         args = call["args"]
-        self.assertEqual(call["worker_env"], "1")
         self.assertEqual(args[:4], ["-p", "테스트 실패를 고친다", "--resume", session])
         # 재개한 세션은 권한 옵션을 물려받지 않으므로 매번 다시 넘긴다.
         self.assertIn("--allowedTools", args)
@@ -264,10 +282,15 @@ class WorkerTests(unittest.TestCase):
         call = self.last_call()
         args = call["args"]
         self.assertEqual(Path(call["cwd"]), docs)
-        self.assertEqual(call["worker_env"], "1")
         self.assertEqual(args[args.index("--model") + 1], "opus")
-        self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob,Bash")
+        # 파일을 고치는 도구는 빼고, 워커가 관점을 나눠 살필 서브에이전트 도구는 준다.
+        self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob,Bash,Agent")
         self.assertNotIn("--permission-mode", args)
+        # 다른 브랜치를 읽는 git 명령은 허용하고, 저장소를 바꾸는 명령은 허용하지 않는다.
+        allowed = args[args.index("--allowedTools") + 1:]
+        self.assertIn("Bash(git show *)", allowed)
+        self.assertIn("Bash(git grep *)", allowed)
+        self.assertEqual([tool for tool in allowed if "git add" in tool or "git commit" in tool], [])
         self.assertIn("읽기 전용 워커", args[args.index("--append-system-prompt") + 1])
 
         # run 워커에는 diff가 없고, path와 status는 원래 작업 폴더를 돌려준다.
@@ -283,7 +306,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(follow.returncode, 0, follow.stderr)
         follow_args = self.last_call()["args"]
         self.assertEqual(follow_args[:4], ["-p", "보강해서 다시 봐줘", "--resume", session])
-        self.assertEqual(follow_args[follow_args.index("--tools") + 1], "Read,Grep,Glob,Bash")
+        self.assertEqual(follow_args[follow_args.index("--tools") + 1], "Read,Grep,Glob,Bash,Agent")
         self.assertTrue((task / "report-1.md").exists())
 
         # rm으로 기록을 정리하면 같은 이름으로 다시 실행할 수 있다.
