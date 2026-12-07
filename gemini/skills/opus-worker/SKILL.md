@@ -43,7 +43,7 @@ description: 로컬 `claude` CLI 워커에게 작업을 맡기고 결과를 종�
    ```
 
 4. 명령은 `status`, `worktree`, `report` 세 줄만 출력한다. 보고서 파일을 읽는다. `status: finished`는 워커 프로세스가 끝났다는 뜻이고 `failed(N)`은 오류로 끝났다는 뜻이다. 작업 성공 여부는 5단계에서 확인한다.
-5. `~/.gemini/skills/opus-worker/scripts/worker path <브랜치>`가 알려 주는 워크트리에서 완료 조건 명령을 직접 실행하고, `~/.gemini/skills/opus-worker/scripts/worker diff <브랜치>`로 변경이 수정 범위 안인지 확인한다. 코드 리뷰는 워커가 끝낸 것을 보고서의 "리뷰에서 고친 것과 남긴 것"에서 읽는다.
+5. `~/.gemini/skills/opus-worker/scripts/worker path <브랜치>`가 알려 주는 워크트리에서 완료 조건 명령을 직접 실행하고, `~/.gemini/skills/opus-worker/scripts/worker diff <브랜치>`로 변경이 수정 범위 안인지 확인한다. 코드 리뷰는 워커가 끝낸 것을 보고서의 "리뷰에서 고친 것과 남긴 것"에서 읽는다. 코드를 바꿨는데 리뷰를 받지 않았다고 적혀 있으면 `worker fix`로 리뷰를 받게 한다. 이 `fix`도 7단계의 두 번 한도에 든다.
 6. 화면이 바뀌는 작업은 렌더링한 결과(스크린샷)를 직접 열어 정렬·잘림·간격을 확인한다.
 7. 완료 조건이 실패했거나 범위를 벗어났으면 `~/.gemini/skills/opus-worker/scripts/worker fix <브랜치> "<실패한 명령과 출력, 고칠 것>"`으로 같은 워커가 이어서 고치게 한다. `fix`는 작업당 두 번까지 하고, 그래도 실패하면 멈추고 실패 출력과 함께 사용자에게 보고한다.
 8. 작업별로 바뀐 것, 검증 결과, 워커가 남긴 리뷰 지적, 사용자가 결정할 것을 보고한다.

@@ -1,6 +1,8 @@
+from fnmatch import fnmatchcase
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -8,6 +10,7 @@ import time
 import unittest
 
 WORKER = Path(__file__).resolve().parent / "worker"
+HARNESS = WORKER.parents[4]
 
 # claude 대신 실행된다. 받은 인자를 기록하고, 워커처럼 커밋 하나와 커밋하지 않은 변경을 남긴다.
 STUB = """#!/usr/bin/env python3
@@ -72,6 +75,21 @@ class WorkerTests(unittest.TestCase):
 
     def last_call(self):
         return json.loads(self.calls.read_text(encoding="utf-8").splitlines()[-1])
+
+    def permits(self, command):
+        """마지막으로 띄운 워커가 이 셸 명령을 묻지 않고 실행하는지. Claude Code처럼 `*`를 임의 문자열로 대조한다."""
+        args = self.last_call()["args"]
+        allowed = args[args.index("--allowedTools") + 1:args.index("--disallowedTools")]
+        denied = args[args.index("--disallowedTools") + 1:]
+        matches = lambda rules: any(fnmatchcase(f"Bash({command})", rule) for rule in rules)
+        return matches(allowed) and not matches(denied)
+
+    READS = ("git diff main", "git show origin/develop:calc.py", "git ls-tree -r --name-only origin/develop")
+    # 읽기 전용으로 보이지만 파일을 쓰거나 다른 명령을 실행하는 형태. git grep은 -O를 가려낼 수 없어 통째로 적지 않는다.
+    WRITES = (
+        "git diff --output=x", "git log --oneline --output=x", "git show HEAD --output=x",
+        "git grep -Orm x", "git grep -nOrm x", "git grep --op=rm x", "git grep x",
+    )
 
     def test_new_runs_one_worker_on_its_own_branch_and_returns_three_lines(self):
         result = self.worker("new", "feat/12-login", "-", stdin="목표: 로그인\n", STUB_EDIT="1")
@@ -216,11 +234,41 @@ class WorkerTests(unittest.TestCase):
         args = call["args"]
         self.assertEqual(args[:4], ["-p", "테스트 실패를 고친다", "--resume", session])
         # 재개한 세션은 권한 옵션을 물려받지 않으므로 매번 다시 넘긴다.
-        self.assertIn("--allowedTools", args)
-        self.assertIn("--disallowedTools", args)
+        for command in (*self.READS, "git add calc.py", 'git commit -m "docs: --output 옵션 설명"', "python3 -m unittest -v"):
+            with self.subTest(command=command):
+                self.assertTrue(self.permits(command))
+        for command in (*self.WRITES, "git push origin main", "./gradlew publish"):
+            with self.subTest(command=command):
+                self.assertFalse(self.permits(command))
+        # 리뷰어가 기준 커밋부터의 변경을 보도록 알려 준다.
+        self.assertIn((self.task / "base").read_text().strip(), args[args.index("--append-system-prompt") + 1])
         self.assertTrue((self.task / "report-0.md").exists())
         self.assertTrue((self.task / "report-1.md").exists())
         self.assertIn(f"latest_report: {self.task / 'report-1.md'}", self.worker("status", "feat/12-login").stdout)
+
+    def test_a_worker_installed_through_a_link_lets_reviewers_read_the_harness(self):
+        # 스킬 폴더는 심볼릭 링크로 설치된다. 워커 안의 리뷰어는 작업 폴더 밖에 있는 하네스의 리뷰 기준을 읽는다.
+        installed = self.root / "installed-skill"
+        installed.symlink_to(WORKER.parents[1], target_is_directory=True)
+        result = subprocess.run(
+            [installed / "scripts/worker", "new", "feat/12-login", "-"], cwd=self.repo, env=self.environment,
+            input="브리핑\n", capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.last_call()["args"]
+        allowed = args[args.index("--allowedTools") + 1:args.index("--disallowedTools")]
+        self.assertEqual([rule for rule in allowed if rule.startswith("Read(")], [f"Read(/{HARNESS}/review-standards.md)"])
+
+    def test_a_copied_skill_folder_opens_no_folder_outside_the_worktree(self):
+        # 스킬 폴더만 복사해 쓰면 네 단계 위가 하네스가 아니다. 그 폴더를 읽게 열지 않는다.
+        copied = self.root / "a/b/c/opus-worker"
+        shutil.copytree(WORKER.parents[1], copied)
+        result = subprocess.run(
+            [copied / "scripts/worker", "new", "feat/12-login", "-"], cwd=self.repo, env=self.environment,
+            input="브리핑\n", capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([arg for arg in self.last_call()["args"] if arg.startswith("Read(")], [])
 
     def test_new_refuses_a_name_already_used(self):
         self.worker("new", "feat/12-login", "-", stdin="첫 브리핑\n")
@@ -286,11 +334,13 @@ class WorkerTests(unittest.TestCase):
         # 파일을 고치는 도구는 빼고, 워커가 관점을 나눠 살필 서브에이전트 도구는 준다.
         self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob,Bash,Agent")
         self.assertNotIn("--permission-mode", args)
-        # 다른 브랜치를 읽는 git 명령은 허용하고, 저장소를 바꾸는 명령은 허용하지 않는다.
-        allowed = args[args.index("--allowedTools") + 1:]
-        self.assertIn("Bash(git show *)", allowed)
-        self.assertIn("Bash(git grep *)", allowed)
-        self.assertEqual([tool for tool in allowed if "git add" in tool or "git commit" in tool], [])
+        # 다른 브랜치를 읽는 git 명령은 허용하고, 저장소나 파일을 바꾸는 명령은 허용하지 않는다.
+        for command in self.READS:
+            with self.subTest(command=command):
+                self.assertTrue(self.permits(command))
+        for command in (*self.WRITES, "git add calc.py", 'git commit -m "x"', "python3 -m unittest"):
+            with self.subTest(command=command):
+                self.assertFalse(self.permits(command))
         self.assertIn("읽기 전용 워커", args[args.index("--append-system-prompt") + 1])
 
         # run 워커에는 diff가 없고, path와 status는 원래 작업 폴더를 돌려준다.

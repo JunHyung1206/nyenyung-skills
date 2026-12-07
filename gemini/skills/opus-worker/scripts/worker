@@ -19,17 +19,22 @@ done
 # Claude Code의 `Bash(cmd *)`는 인자 없는 bare 명령과 어긋날 수 있어 bare 형태를 함께 적는다.
 GIT_READ=(
   "Bash(git status)" "Bash(git status *)" "Bash(git diff)" "Bash(git diff *)"
-  "Bash(git log)" "Bash(git log *)" "Bash(git show)" "Bash(git show *)" "Bash(git grep *)"
-  "Bash(git ls-files)" "Bash(git ls-files *)"
+  "Bash(git log)" "Bash(git log *)" "Bash(git show)" "Bash(git show *)"
+  "Bash(git ls-files)" "Bash(git ls-files *)" "Bash(git ls-tree *)"
 )
+# git grep은 적지 않는다. `Bash(git grep *)`를 허용하면 다른 명령을 실행하는 -O 옵션까지 통과하고,
+# 줄임꼴과 묶은 짧은 옵션은 패턴으로 막을 수 없다. 적지 않아도 Claude Code가 읽기만 하는 형태는 실행한다.
+# 위 명령의 --output은 파일을 쓴다. 거부가 허용보다 우선한다.
+GIT_DENY=("Bash(git diff *--output*)" "Bash(git log *--output*)" "Bash(git show *--output*)")
 ALLOW=(
   "Bash(./gradlew *)" "Bash(mvn *)"
   "Bash(npm ci)" "Bash(npm test)" "Bash(npm test *)" "Bash(npm run *)" "Bash(pnpm *)"
   "Bash(pytest)" "Bash(pytest *)" "Bash(python3 -m unittest *)"
   "${GIT_READ[@]}" "Bash(git add *)" "Bash(git commit *)"
 )
-# 위 범위에 들어가지만 밖으로 내보내는 명령. 거부가 허용보다 우선한다.
+# 허용 범위에 들어가지만 막을 명령. 파일을 쓰는 git 옵션과 밖으로 내보내는 명령이다.
 DENY=(
+  "${GIT_DENY[@]}"
   "Bash(./gradlew publish)" "Bash(./gradlew publish *)"
   "Bash(mvn deploy)" "Bash(mvn deploy *)"
   "Bash(pnpm publish)" "Bash(pnpm publish *)"
@@ -44,6 +49,11 @@ cmd="${1:-}"; name="${2:-}"
 ref_dir="$(cd "$(dirname "$0")/../references" && pwd)"
 rules="$ref_dir/worker-rules.md"
 run_rules="$ref_dir/run-rules.md"
+# 워커 안의 리뷰어가 하네스의 리뷰 기준을 읽는다. 작업 폴더 밖이라 따로 허용한다.
+# 스킬 폴더가 심볼릭 링크로 설치되므로 링크를 풀어 실제 하네스 경로를 얻는다.
+# 스킬 폴더만 복사해 쓰면 그 파일이 없으므로 허용하지 않는다.
+standards="$(cd -P "$ref_dir/../../../.." && pwd)/review-standards.md"
+if [[ -f "$standards" ]]; then ALLOW+=("Read(/$standards)"); fi
 if git_common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
   root="$(dirname "$git_common")"
   in_git=1
@@ -96,7 +106,8 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
         --tools "Read,Grep,Glob,Bash,Agent" \
         --permission-prompts none \
         --append-system-prompt "$(cat "$run_rules")" \
-        --allowedTools "${READ_ALLOW[@]}"
+        --allowedTools "${READ_ALLOW[@]}" \
+        --disallowedTools "${GIT_DENY[@]}"
     ) > "$report" 2>&1 &
   else
     (
@@ -104,7 +115,8 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
         --model "$model" \
         --permission-mode acceptEdits \
         --permission-prompts none \
-        --append-system-prompt "$(cat "$rules")" \
+        --append-system-prompt "$(cat "$rules")
+- 이 작업의 기준 커밋은 $(cat "$dir/base")이다." \
         --allowedTools "${ALLOW[@]}" \
         --disallowedTools "${DENY[@]}"
     ) > "$report" 2>&1 &
