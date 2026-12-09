@@ -3,11 +3,12 @@
 # 모델은 opus가 기본이고, 새 워커를 띄울 때 WORKER_MODEL=fable처럼 바꾼다. fix는 처음 띄운 모델을 잇는다.
 #   worker new    <브랜치> <브리핑파일 | ->   지금 서 있는 체크아웃의 HEAD에서 새 워크트리를 만들어 구현 워커 실행 (-: 표준입력)
 #   worker run    <이름>   <브리핑파일 | ->   워크트리 없이 현재 폴더에서 읽기 전용 워커 실행 (리뷰·분석·페르소나용)
-#   worker fix    <이름>   "<추가/수정 지시>" 같은 워커 세션에 후속 지시
+#   worker fix    <이름>   <지시 | 파일 | ->  같은 워커 세션에 후속 지시 (있는 파일 경로면 그 내용, -: 표준입력)
 #   worker diff   <브랜치>                    시작 커밋 대비 변경 (커밋하지 않은 것 포함, new 워커 전용)
 #   worker status <이름>                      상태와 가장 최근 보고서 경로
 #   worker path   <이름>                      워커 작업 경로
 #   worker rm     <이름>                      워크트리 제거(new: 브랜치·기록 유지) 또는 기록 제거(run)
+#   worker ls                                 현재 저장소·폴더의 워커 목록 (이름, 모드, 상태, 회차 수, 모델, 브리핑 첫 줄)
 set -euo pipefail
 
 # 비로그인 셸(앱·에이전트)에서는 Homebrew나 ~/.local/bin이 PATH에 빠질 수 있다. 기존 PATH를 앞세워 테스트 스텁을 가리지 않는다.
@@ -41,10 +42,13 @@ DENY=(
 )
 # 읽기 전용 워커(run)에 허용할 도구와 읽기 전용 git 명령.
 READ_ALLOW=("Read" "Grep" "Glob" "${GIT_READ[@]}")
+# 읽기 전용 워커는 사용자 설정을 싣지 않는다. 그 설정의 거부·확인 규칙이 빠져 작업 폴더의 project·local 허용 규칙이
+# 그대로 통과하지 않도록, 사용자 설정이 막던 명령을 여기서 거부한다. 거부는 어느 출처의 허용보다 우선한다.
+READ_DENY=("${GIT_DENY[@]}" "Bash(git push)" "Bash(git push *)" "Bash(git reset --hard *)" "Read(**/.env)")
 
-usage() { echo "사용법: worker new|run|fix|diff|status|path|rm <이름> [...]" >&2; exit 1; }
+usage() { echo "사용법: worker new|run|fix|diff|status|path|rm <이름> [...] 또는 worker ls" >&2; exit 1; }
 cmd="${1:-}"; name="${2:-}"
-[[ -n "$cmd" && -n "$name" ]] || usage
+[[ -n "$cmd" && ( -n "$name" || "$cmd" == "ls" ) ]] || usage
 
 ref_dir="$(cd "$(dirname "$0")/../references" && pwd)"
 rules="$ref_dir/worker-rules.md"
@@ -61,11 +65,15 @@ else
   root="$(pwd -P)"
   in_git=0
 fi
-dir="$HOME/.orchestra/$(basename "$root")/${name//\//-}"
+records="$HOME/.orchestra/$(basename "$root")"
+dir="$records/${name//\//-}"
 wt="$dir/wt"
 
 need_git() { [[ "$in_git" -eq 1 ]] || { echo "git 저장소 안에서 실행해야 함" >&2; exit 1; }; }
-task_mode() { [[ -f "$dir/mode" ]] && cat "$dir/mode" || echo "worktree"; }
+need_new_name() {
+  [[ ! -e "$dir" ]] || { echo "'$name' 기록이 이미 있음: $dir (같은 세션에 이어서 맡기려면: worker fix $name -)" >&2; exit 1; }
+}
+task_mode() { local d="${1:-$dir}"; [[ -f "$d/mode" ]] && cat "$d/mode" || echo "worktree"; }
 need_task() {
   [[ -d "$dir" ]] || { echo "'$name' 워커가 없음: $dir" >&2; exit 1; }
   # 기록 경로는 저장소·폴더 이름으로 정하므로, 이름만 같은 다른 경로의 워커를 건드리지 않게 한다.
@@ -86,6 +94,13 @@ alive() {
     return 0
   fi
 }
+# 워커가 끝나야 상태를 고쳐 쓰므로, 중간에 죽은 워커는 프로세스가 살아 있는지로 가려낸다.
+task_state() {  # task_state <기록 폴더>
+  local state; state="$(cat "$1/status" 2>/dev/null || echo unknown)"
+  if [[ "$state" == "running" ]] && ! alive "$(cat "$1/pid" 2>/dev/null)"; then state="dead"; fi
+  echo "$state"
+}
+report_count() { find "$1" -maxdepth 1 -name 'report-*.md' | wc -l | tr -d ' '; }
 need_claude() { command -v claude >/dev/null 2>&1 || { echo "claude 명령을 찾을 수 없음 (PATH=$PATH)" >&2; exit 1; }; }
 need_worktree() {
   need_task
@@ -98,25 +113,31 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
   local model; model="$(cat "$dir/model" 2>/dev/null || echo opus)"
   echo "running" > "$dir/status"
   echo $$ > "$dir/pid"
+  # 두 모드 모두 MCP 서버를 싣지 않는다. 허용 목록에 MCP 도구가 없어 실어도 쓰지 못하고 고정 비용만 는다.
   if [[ "$mode" == "run" ]]; then
     # Edit·Write 도구가 없어 서브에이전트도 파일을 고치지 못한다. Agent는 워커가 관점을 나눠 살피는 데 쓴다.
+    # 사용자 설정(전역 지침·훅·플러그인)도 싣지 않는다. 그 설정이 하던 거부는 READ_DENY가 맡는다.
     (
       cd "$workdir" && exec claude -p "$prompt" "$@" \
         --model "$model" \
+        --strict-mcp-config \
+        --setting-sources project,local \
         --tools "Read,Grep,Glob,Bash,Agent" \
         --permission-prompts none \
         --append-system-prompt "$(cat "$run_rules")" \
         --allowedTools "${READ_ALLOW[@]}" \
-        --disallowedTools "${GIT_DENY[@]}"
+        --disallowedTools "${READ_DENY[@]}"
     ) > "$report" 2>&1 &
   else
+    # 구현 워커는 워커 안 리뷰어와 가드 훅을 쓰므로 사용자 설정을 그대로 싣는다.
+    # 시스템 프롬프트를 회차마다 같게 두어 세션을 이어 쓸 때 캐시가 깨지지 않게 한다. 기준 커밋은 첫 프롬프트에 넣는다.
     (
       cd "$workdir" && exec claude -p "$prompt" "$@" \
         --model "$model" \
+        --strict-mcp-config \
         --permission-mode acceptEdits \
         --permission-prompts none \
-        --append-system-prompt "$(cat "$rules")
-- 이 작업의 기준 커밋은 $(cat "$dir/base")이다." \
+        --append-system-prompt "$(cat "$rules")" \
         --allowedTools "${ALLOW[@]}" \
         --disallowedTools "${DENY[@]}"
     ) > "$report" 2>&1 &
@@ -140,11 +161,12 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
 case "$cmd" in
   new)
     need_git
-    [[ ! -e "$dir" ]] || { echo "'$name' 기록이 이미 있음: $dir" >&2; exit 1; }
+    need_new_name
     need_claude
     brief="$(cat "${3:--}")"
     base="$(git rev-parse HEAD)"
     mkdir -p "$dir"
+    echo "$name" > "$dir/name"
     printf '%s\n' "$brief" > "$dir/brief.md"
     echo "$base" > "$dir/base"
     echo "$root" > "$dir/repo"
@@ -158,14 +180,18 @@ case "$cmd" in
     fi
     sid="$(python3 -c 'import uuid; print(uuid.uuid4())')"
     echo "$sid" > "$dir/session"
-    run_worker worktree "$wt" "$brief" "$dir/report-0.md" --session-id "$sid"
+    # fix는 이 세션을 --resume하므로 기준 커밋이 세션에 남는다.
+    run_worker worktree "$wt" "이 작업의 기준 커밋은 ${base}이다.
+
+$brief" "$dir/report-0.md" --session-id "$sid"
     ;;
   run)
-    [[ ! -e "$dir" ]] || { echo "'$name' 기록이 이미 있음: $dir" >&2; exit 1; }
+    need_new_name
     need_claude
     brief="$(cat "${3:--}")"
     workdir="$(pwd -P)"
     mkdir -p "$dir"
+    echo "$name" > "$dir/name"
     printf '%s\n' "$brief" > "$dir/brief.md"
     echo "$root" > "$dir/repo"
     echo "run" > "$dir/mode"
@@ -186,9 +212,18 @@ case "$cmd" in
       workdir="$wt"
     fi
     need_claude
-    [[ -n "${3:-}" ]] || { echo "수정 지시가 필요함: worker fix <이름> \"<지시>\"" >&2; exit 1; }
-    round="$(find "$dir" -maxdepth 1 -name 'report-*.md' | wc -l | tr -d ' ')"
-    run_worker "$mode" "$workdir" "$3" "$dir/report-$round.md" --resume "$(cat "$dir/session")"
+    # 긴 원문은 따옴표·백틱이 섞여도 셸이 건드리지 않게 heredoc(-)이나 파일로 받는다.
+    if [[ "${3:-}" == "-" ]]; then
+      instruction="$(cat)"
+    elif [[ -f "${3:-}" ]]; then
+      # 한 단어 지시가 같은 이름의 파일과 겹칠 수 있어, 파일로 읽었다는 것을 남긴다.
+      echo "지시를 파일에서 읽음: $3" >&2
+      instruction="$(cat "$3")"
+    else
+      instruction="${3:-}"
+    fi
+    [[ -n "$instruction" ]] || { echo "수정 지시가 필요함: worker fix <이름> \"<지시>\" | <파일> | - <<'EOF'" >&2; exit 1; }
+    run_worker "$mode" "$workdir" "$instruction" "$dir/report-$(report_count "$dir").md" --resume "$(cat "$dir/session")"
     ;;
   diff)
     need_worktree
@@ -198,9 +233,7 @@ case "$cmd" in
   status)
     need_task
     mode="$(task_mode)"
-    state="$(cat "$dir/status")"
-    # 워커가 끝나야 상태를 고쳐 쓰므로, 중간에 죽은 워커는 프로세스가 살아 있는지로 가려낸다.
-    if [[ "$state" == "running" ]] && ! alive "$(cat "$dir/pid")"; then state="dead"; fi
+    state="$(task_state "$dir")"
     latest="$(find "$dir" -maxdepth 1 -name 'report-*.md' | sort -V | tail -n 1)"
     echo "status: $state"
     if [[ "$mode" == "run" ]]; then echo "cwd: $(cat "$dir/cwd")"; else echo "worktree: $wt"; fi
@@ -222,6 +255,19 @@ case "$cmd" in
       need_git
       git -C "$root" worktree remove "$wt"
     fi
+    ;;
+  ls)
+    # 기록 폴더는 저장소·폴더 이름으로 정하므로, 이름만 같은 다른 경로의 기록은 빼고 보여 준다.
+    printf 'name\tmode\tstatus\trounds\tmodel\tbrief\n'
+    for d in "$records"/*/; do
+      d="${d%/}"
+      [[ "$(cat "$d/repo" 2>/dev/null)" == "$root" ]] || continue
+      # 이름 기록이 없는 예전 워커는 폴더 이름을 보인다. fix도 그 이름으로 같은 기록을 찾는다.
+      shown="$(cat "$d/name" 2>/dev/null || basename "$d")"
+      if [[ "$(task_mode "$d")" == "run" ]]; then shown_mode="run"; else shown_mode="new"; fi
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$shown" "$shown_mode" "$(task_state "$d")" "$(report_count "$d")" \
+        "$(cat "$d/model" 2>/dev/null || echo opus)" "$(head -n 1 "$d/brief.md" 2>/dev/null || true)"
+    done
     ;;
   *)
     usage

@@ -102,10 +102,18 @@ class WorkerTests(unittest.TestCase):
         call = self.last_call()
         args = call["args"]
         self.assertEqual(Path(call["cwd"]), self.task / "wt")
-        self.assertEqual(args[:2], ["-p", "목표: 로그인"])
+        # 리뷰어가 기준 커밋부터의 변경을 보도록 첫 프롬프트 앞에 기준 커밋을 알려 준다.
+        base = (self.task / "base").read_text().strip()
+        self.assertEqual(base, self.git("rev-parse", "main").strip())
+        self.assertEqual(args[:2], ["-p", f"이 작업의 기준 커밋은 {base}이다.\n\n목표: 로그인"])
+        self.assertEqual((self.task / "brief.md").read_text(encoding="utf-8"), "목표: 로그인\n")
         self.assertEqual(args[args.index("--model") + 1], "opus")
         self.assertEqual(args[args.index("--permission-prompts") + 1], "none")
-        self.assertIn("워커로 일한다", args[args.index("--append-system-prompt") + 1])
+        system_prompt = args[args.index("--append-system-prompt") + 1]
+        self.assertEqual(system_prompt, (WORKER.parents[1] / "references/worker-rules.md").read_text(encoding="utf-8").rstrip("\n"))
+        # 구현 워커는 MCP만 빼고, 워커 안 리뷰어와 가드 훅이 든 사용자 설정은 그대로 싣는다.
+        self.assertIn("--strict-mcp-config", args)
+        self.assertNotIn("--setting-sources", args)
         self.assertEqual(args[args.index("--session-id") + 1], (self.task / "session").read_text().strip())
 
         # 워커의 커밋은 요청한 이름의 브랜치에만 있고, 원래 체크아웃은 그대로다.
@@ -225,6 +233,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_fix_resumes_the_same_session_and_keeps_each_round(self):
         self.worker("new", "feat/12-login", "-", stdin="목표: 로그인\n")
+        first_args = self.last_call()["args"]
         session = (self.task / "session").read_text().strip()
         # 워크트리 안에서 불러도 같은 워커를 찾는다.
         result = self.worker("fix", "feat/12-login", "테스트 실패를 고친다", cwd=self.task / "wt", STUB_EXIT="3")
@@ -240,8 +249,12 @@ class WorkerTests(unittest.TestCase):
         for command in (*self.WRITES, "git push origin main", "./gradlew publish"):
             with self.subTest(command=command):
                 self.assertFalse(self.permits(command))
-        # 리뷰어가 기준 커밋부터의 변경을 보도록 알려 준다.
-        self.assertIn((self.task / "base").read_text().strip(), args[args.index("--append-system-prompt") + 1])
+        # 시스템 프롬프트가 첫 회차와 같아야 이어 쓴 세션의 캐시가 깨지지 않는다. 기준 커밋은 첫 프롬프트로 이미 세션에 있다.
+        system_prompt = args[args.index("--append-system-prompt") + 1]
+        self.assertEqual(system_prompt, first_args[first_args.index("--append-system-prompt") + 1])
+        self.assertNotIn((self.task / "base").read_text().strip(), system_prompt)
+        self.assertIn("--strict-mcp-config", args)
+        self.assertNotIn("--setting-sources", args)
         self.assertTrue((self.task / "report-0.md").exists())
         self.assertTrue((self.task / "report-1.md").exists())
         self.assertIn(f"latest_report: {self.task / 'report-1.md'}", self.worker("status", "feat/12-login").stdout)
@@ -270,10 +283,67 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([arg for arg in self.last_call()["args"] if arg.startswith("Read(")], [])
 
+    def test_fix_takes_an_instruction_from_stdin_or_a_file(self):
+        docs = self.root / "resume"
+        docs.mkdir()
+        self.worker("run", "cto", "-", stdin="관점: CTO\n", cwd=docs)
+        revised = "고친 자소서 전문:\n첫 문단 \"따옴표\"\n둘째 문단 $HOME `백틱`\n"
+        follow = self.worker("fix", "cto", "-", stdin=revised, cwd=docs)
+        self.assertEqual(follow.returncode, 0, follow.stderr)
+        # 명령 치환이 끝 줄바꿈만 떼고, 따옴표·변수·백틱은 글자 그대로 넘긴다.
+        self.assertEqual(self.last_call()["args"][1], revised.rstrip("\n"))
+        # 있는 파일 경로를 주면 그 내용을 지시로 넘긴다. 상대 경로는 부른 폴더 기준이다.
+        (docs / "round2.md").write_text("둘째 회차 지시\n표 `A`\n", encoding="utf-8")
+        from_file = self.worker("fix", "cto", "round2.md", cwd=docs)
+        self.assertEqual(from_file.returncode, 0, from_file.stderr)
+        self.assertEqual(self.last_call()["args"][1], "둘째 회차 지시\n표 `A`")
+        self.assertIn("지시를 파일에서 읽음: round2.md", from_file.stderr)
+        # 파일이 아닌 문자열은 예전처럼 그대로 넘긴다.
+        literal = self.worker("fix", "cto", "missing.md", cwd=docs)
+        self.assertEqual(self.last_call()["args"][1], "missing.md")
+        self.assertNotIn("파일에서 읽음", literal.stderr)
+        task = self.home / ".orchestra/resume/cto"
+        self.assertEqual(sorted(path.name for path in task.glob("report-*.md")), [f"report-{n}.md" for n in range(4)])
+        # 빈 표준입력은 워커를 띄우지 않고 거부한다.
+        empty = self.worker("fix", "cto", "-", stdin="", cwd=docs)
+        self.assertEqual(empty.returncode, 1)
+        self.assertIn("worker fix", empty.stderr)
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 4)
+
+    def test_run_with_an_existing_name_points_to_fix(self):
+        docs = self.root / "resume"
+        docs.mkdir()
+        self.worker("run", "cto", "-", stdin="관점: CTO\n", cwd=docs)
+        again = self.worker("run", "cto", "-", stdin="관점: CTO\n", cwd=docs)
+        self.assertEqual(again.returncode, 1)
+        self.assertIn("worker fix cto -", again.stderr)
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
+
+    def test_ls_lists_only_this_repositorys_workers(self):
+        self.assertEqual(self.worker("ls").stdout.splitlines(), ["name\tmode\tstatus\trounds\tmodel\tbrief"])
+        self.worker("new", "feat/12-login", "-", stdin="목표: 로그인\n둘째 줄\n")
+        self.worker("fix", "feat/12-login", "이어서", STUB_EXIT="2")
+        self.worker("run", "review", "-", stdin="관점: 리뷰\n", WORKER_MODEL="fable")
+        # 이름만 같은 다른 저장소의 기록은 같은 폴더에 있어도 섞지 않는다.
+        other = self.root / "elsewhere/shop"
+        other.mkdir(parents=True)
+        self.worker("run", "elsewhere-review", "-", stdin="다른 저장소\n", cwd=other)
+        result = self.worker("ls")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "name\tmode\tstatus\trounds\tmodel\tbrief",
+            "feat/12-login\tnew\tfailed(2)\t2\topus\t목표: 로그인",
+            "review\trun\tfinished\t1\tfable\t관점: 리뷰",
+        ])
+        self.assertEqual(self.worker("ls", cwd=other).stdout.splitlines()[1:], [
+            "elsewhere-review\trun\tfinished\t1\topus\t다른 저장소",
+        ])
+
     def test_new_refuses_a_name_already_used(self):
         self.worker("new", "feat/12-login", "-", stdin="첫 브리핑\n")
         result = self.worker("new", "feat/12-login", "-", stdin="둘째 브리핑\n")
         self.assertEqual(result.returncode, 1)
+        self.assertIn("worker fix feat/12-login -", result.stderr)
         self.assertEqual((self.task / "brief.md").read_text(encoding="utf-8"), "첫 브리핑\n")
         self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
 
@@ -341,7 +411,16 @@ class WorkerTests(unittest.TestCase):
         for command in (*self.WRITES, "git add calc.py", 'git commit -m "x"', "python3 -m unittest"):
             with self.subTest(command=command):
                 self.assertFalse(self.permits(command))
+        # 사용자 설정이 빠져도, 작업 폴더의 local 설정에 쌓인 허용으로 push·reset --hard가 통과하지 않게 직접 거부한다.
+        denied = args[args.index("--disallowedTools") + 1:]
+        for command in ("git push", "git push origin main", "git reset --hard HEAD"):
+            with self.subTest(command=command):
+                self.assertTrue(any(fnmatchcase(f"Bash({command})", rule) for rule in denied))
         self.assertIn("읽기 전용 워커", args[args.index("--append-system-prompt") + 1])
+        # 읽기 전용 워커는 MCP와 사용자 설정을 싣지 않고, 사용자 설정이 막던 .env 읽기를 직접 막는다.
+        self.assertIn("--strict-mcp-config", args)
+        self.assertEqual(args[args.index("--setting-sources") + 1], "project,local")
+        self.assertIn("Read(**/.env)", args[args.index("--disallowedTools") + 1:])
 
         # run 워커에는 diff가 없고, path와 status는 원래 작업 폴더를 돌려준다.
         self.assertEqual(self.worker("diff", "recruiter", cwd=docs).returncode, 1)
@@ -357,6 +436,8 @@ class WorkerTests(unittest.TestCase):
         follow_args = self.last_call()["args"]
         self.assertEqual(follow_args[:4], ["-p", "보강해서 다시 봐줘", "--resume", session])
         self.assertEqual(follow_args[follow_args.index("--tools") + 1], "Read,Grep,Glob,Bash,Agent")
+        self.assertEqual(follow_args[follow_args.index("--setting-sources") + 1], "project,local")
+        self.assertIn("Read(**/.env)", follow_args[follow_args.index("--disallowedTools") + 1:])
         self.assertTrue((task / "report-1.md").exists())
 
         # rm으로 기록을 정리하면 같은 이름으로 다시 실행할 수 있다.
