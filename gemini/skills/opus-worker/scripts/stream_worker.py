@@ -297,7 +297,8 @@ class Renderer:
 
     def render_assistant(self, prefix, block):
         kind = block.get("type")
-        if kind == "thinking" and self.thinking:
+        # 최신 모델은 thinking 원문을 빈 문자열로 보내는 경우가 많아, 빈 블록은 헤더도 내지 않는다.
+        if kind == "thinking" and self.thinking and block.get("thinking", "").strip():
             self.write(prefix, "[생각]", "2")
             self.write(prefix + "  ", block.get("thinking", ""), "2")
         elif kind == "tool_use":
@@ -372,8 +373,11 @@ def watch(opts):
     try:
         for line in read_lines(opts.path, opts.pid, opts.status_file):
             renderer.render(line)
-    except (BrokenPipeError, KeyboardInterrupt):
-        pass  # less로 넘겨 일찍 닫거나 Ctrl-C로 관전을 그만둔 경우다.
+    except BrokenPipeError:
+        # `| head`처럼 읽는 쪽이 먼저 닫은 경우다. 종료 때 남은 버퍼를 다시 쓰다 오류를 내지 않게 표준출력을 버린다.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    except KeyboardInterrupt:
+        pass  # Ctrl-C로 관전을 그만둔 경우다.
     return 0
 
 

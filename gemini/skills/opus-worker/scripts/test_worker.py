@@ -607,12 +607,45 @@ class WorkerTests(unittest.TestCase):
         log.parent.mkdir(parents=True)
         log.write_text("\n".join(json.dumps(event, ensure_ascii=False) for event in (
             {"type": "user", "isSidechain": False, "message": {"role": "user", "content": "예전 지시"}},
+            {"type": "assistant", "isSidechain": False, "message": {"content": [{"type": "thinking", "thinking": ""}]}},
             {"type": "assistant", "isSidechain": False, "message": {"content": [{"type": "text", "text": "예전 응답"}]}},
         )) + "\n", encoding="utf-8")
         result = self.worker("watch", "feat/12-login")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("[지시] 예전 지시", result.stdout)
-        self.assertIn("  예전 응답", result.stdout)
+        self.assertEqual(result.stdout, "[지시] 예전 지시\n[응답]\n  예전 응답\n")
+
+    def test_watch_skips_empty_thinking_blocks(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n")
+        (self.task / "trace-0.jsonl").write_text("\n".join(json.dumps(event, ensure_ascii=False) for event in (
+            {"type": "assistant", "parent_tool_use_id": None, "message": {"content": [
+                {"type": "thinking", "thinking": ""}, {"type": "thinking", "thinking": " \n "},
+                {"type": "text", "text": "응답"},
+            ]}},
+            {"type": "assistant", "parent_tool_use_id": None, "message": {"content": [
+                {"type": "thinking", "thinking": "보이는 사고"},
+            ]}},
+        )) + "\n", encoding="utf-8")
+        result = self.worker("watch", "feat/12-login")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "[응답]\n  응답\n[생각]\n  보이는 사고\n")
+
+    def test_watch_ends_quietly_when_the_reader_closes_the_pipe(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n")
+        # 파이프 버퍼(64KB)보다 훨씬 많이 써야 읽는 쪽이 닫힌 뒤에도 쓰기가 일어난다.
+        event = json.dumps({"type": "assistant", "parent_tool_use_id": None,
+                            "message": {"content": [{"type": "text", "text": "긴 응답 " * 20}]}}, ensure_ascii=False)
+        (self.task / "trace-0.jsonl").write_text((event + "\n") * 5000, encoding="utf-8")
+        watch = subprocess.Popen(
+            [WORKER, "watch", "feat/12-login"], cwd=self.repo, env=self.environment,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        self.addCleanup(lambda: watch.poll() is None and watch.kill())
+        self.assertEqual(watch.stdout.readline().decode(), "[응답]\n")
+        watch.stdout.close()  # `| head -n 1`처럼 앞부분만 읽고 닫는다.
+        stderr = watch.stderr.read().decode()
+        watch.stderr.close()
+        self.assertEqual(watch.wait(timeout=10), 0)
+        self.assertEqual(stderr, "")
 
     def test_watch_follows_a_running_worker_until_it_ends(self):
         release = self.root / "release"
