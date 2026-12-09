@@ -13,15 +13,54 @@ WORKER = Path(__file__).resolve().parent / "worker"
 HARNESS = WORKER.parents[4]
 
 # claude 대신 실행된다. 받은 인자를 기록하고, 워커처럼 커밋 하나와 커밋하지 않은 변경을 남긴다.
+# STUB_STREAM이 있으면 실측한 stream-json 형식의 이벤트를 낸다(full: result까지, noresult: result 없이).
 STUB = """#!/usr/bin/env python3
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
 calls = os.environ["STUB_CALLS"]
 with open(calls, "a", encoding="utf-8") as file:
     file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid()}) + "\\n")
-print("워커 보고", flush=True)
+if os.environ.get("STUB_TRAP") == "1":
+    import signal
+    def on_term(signum, frame):
+        sys.stderr.write("종료 직전 오류\\n")
+        sys.stderr.flush()
+        sys.exit(1)
+    signal.signal(signal.SIGTERM, on_term)
+stream = os.environ.get("STUB_STREAM")
+def emit(event):
+    print(json.dumps(event, ensure_ascii=False), flush=True)
+def message(parent, *content):
+    return {"parent_tool_use_id": parent, "message": {"content": list(content)}}
+if stream:
+    cwd = os.getcwd()
+    emit({"type": "system", "subtype": "init", "model": "claude-opus-5-5", "session_id": "s-1", "cwd": cwd,
+          "tools": [], "mcp_servers": []})
+    emit({"type": "assistant", **message(None, {"type": "thinking", "thinking": "비밀 사고 내용"},
+          {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": cwd + "/app.txt"}})})
+    emit({"type": "user", **message(None, {"type": "tool_result", "tool_use_id": "t1", "is_error": False,
+          "content": "파일 본문 비밀"})})
+    emit({"type": "assistant", **message(None, {"type": "tool_use", "id": "t2", "name": "Agent",
+          "input": {"subagent_type": "Explore", "description": "코드 찾기", "prompt": "찾아라"}})})
+    emit({"type": "assistant", **message("t2", {"type": "tool_use", "id": "t3", "name": "Bash",
+          "input": {"command": "git push origin main"}})})
+    emit({"type": "user", **message("t2", {"type": "tool_result", "tool_use_id": "t3", "is_error": True,
+          "content": [{"type": "text", "text": "Permission to use Bash has been denied."}]})})
+    emit({"type": "assistant", **message(None, {"type": "text", "text": "마지막 응답"})})
+else:
+    print("워커 보고", flush=True)
+if os.environ.get("STUB_STDERR"):
+    sys.stderr.write(os.environ["STUB_STDERR"] + "\\n")
+    sys.stderr.flush()
+while os.environ.get("STUB_WAIT_FILE") and not os.path.exists(os.environ["STUB_WAIT_FILE"]):
+    time.sleep(0.05)
 if os.environ.get("STUB_HANG") == "1":
-    import time
     time.sleep(60)
+if stream == "full":
+    emit({"type": "result", "subtype": "success", "is_error": False, "result": "최종 보고서\\n둘째 줄",
+          "num_turns": 7, "duration_ms": 125000, "total_cost_usd": 1.234,
+          "usage": {"input_tokens": 10, "cache_creation_input_tokens": 12000, "cache_read_input_tokens": 340000,
+                    "output_tokens": 8100},
+          "permission_denials": [{"tool_name": "Bash"}]})
 if os.environ.get("STUB_EDIT") == "1":
     with open("app.txt", "a", encoding="utf-8") as file:
         file.write("committed\\n")
@@ -56,6 +95,7 @@ class WorkerTests(unittest.TestCase):
             "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
         }
+        self.environment.pop("CLAUDE_CONFIG_DIR", None)
         self.git("init", "-q", "-b", "main")
         (self.repo / "app.txt").write_text("base\n", encoding="utf-8")
         self.git("add", "-A")
@@ -76,6 +116,31 @@ class WorkerTests(unittest.TestCase):
     def last_call(self):
         return json.loads(self.calls.read_text(encoding="utf-8").splitlines()[-1])
 
+    def start(self, *args, stdin, cwd=None, **environment):
+        """worker를 백그라운드로 띄우고 claude가 실행될 때까지 기다린다."""
+        process = subprocess.Popen(
+            [WORKER, *args], cwd=cwd or self.repo, env={**self.environment, **environment},
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+        self.addCleanup(process.wait)
+        self.addCleanup(lambda: process.poll() is None and os.killpg(process.pid, signal.SIGKILL))
+        self.addCleanup(lambda: process.stdout.close())
+        process.stdin.write(stdin.encode())
+        process.stdin.close()
+        process.stdin = None  # Python 3.9의 communicate()가 이미 닫힌 stdin을 flush하다 실패하지 않게 비운다.
+        self.wait_until(self.calls.exists)
+        return process
+
+    @staticmethod
+    def trace_has(path, text):
+        return path.exists() and text in path.read_text(encoding="utf-8")
+
+    @staticmethod
+    def wait_until(condition):
+        deadline = time.monotonic() + 10
+        while not condition() and time.monotonic() < deadline:
+            time.sleep(0.05)
+
     def permits(self, command):
         """마지막으로 띄운 워커가 이 셸 명령을 묻지 않고 실행하는지. Claude Code처럼 `*`를 임의 문자열로 대조한다."""
         args = self.last_call()["args"]
@@ -94,9 +159,10 @@ class WorkerTests(unittest.TestCase):
     def test_new_runs_one_worker_on_its_own_branch_and_returns_three_lines(self):
         result = self.worker("new", "feat/12-login", "-", stdin="목표: 로그인\n", STUB_EDIT="1")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), [
+        self.assertEqual(result.stdout.splitlines()[-3:], [
             "status: finished", f"worktree: {self.task / 'wt'}", f"report: {self.task / 'report-0.md'}",
         ])
+        # stream-json이 아닌 출력(CLI 오류 등)도 보고서에 그대로 남는다.
         self.assertEqual((self.task / "report-0.md").read_text(encoding="utf-8"), "워커 보고\n")
 
         call = self.last_call()
@@ -170,25 +236,32 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: dead")
 
     def test_a_terminated_worker_command_stops_its_worker(self):
-        process = subprocess.Popen(
-            [WORKER, "new", "feat/12-login", "-"], cwd=self.repo, env={**self.environment, "STUB_HANG": "1"},
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
-        )
-        self.addCleanup(process.wait)
-        self.addCleanup(lambda: process.poll() is None and os.killpg(process.pid, signal.SIGKILL))
-        process.stdin.write("브리핑\n".encode())
-        process.stdin.close()
-        process.stdin = None  # Python 3.9의 communicate()가 이미 닫힌 stdin을 flush하다 실패하지 않게 비운다.
-        deadline = time.monotonic() + 10
-        while not self.calls.exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        claude = self.last_call()["pid"]
-        os.kill(process.pid, signal.SIGTERM)  # 프로세스 그룹이 아니라 worker 명령 하나만 끝낸다.
-        output = process.communicate(timeout=10)[0].decode()
-        with self.assertRaises(ProcessLookupError):
-            os.kill(claude, 0)
-        self.assertEqual(output.splitlines()[0], "status: failed(143)")
-        self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: failed(143)")
+        for number, sig in enumerate((signal.SIGTERM, signal.SIGINT, signal.SIGHUP)):
+            with self.subTest(signal=sig.name):
+                name = f"feat/stop-{number}"
+                task = self.home / f".orchestra/shop/feat-stop-{number}"
+                if self.calls.exists():
+                    self.calls.unlink()
+                process = self.start(
+                    "new", name, "-", stdin="브리핑\n", STUB_STREAM="noresult", STUB_HANG="1", STUB_TRAP="1",
+                )
+                claude = self.last_call()["pid"]
+                self.wait_until(lambda: self.trace_has(task / "trace-0.jsonl", "마지막 응답"))
+                # 실행 중에도 이번 회차의 보고서가 있어, status와 회차 수가 이 회차를 가리킨다.
+                self.assertIn(f"latest_report: {task / 'report-0.md'}", self.worker("status", name).stdout)
+                self.assertIn(f"{name}\tnew\trunning\t1\t", self.worker("ls").stdout)
+                os.kill(process.pid, sig)  # 프로세스 그룹이 아니라 worker 명령 하나만 끝낸다.
+                output = process.communicate(timeout=15)[0].decode()
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(claude, 0)
+                code = 128 + sig
+                self.assertEqual(output.splitlines()[-3], f"status: failed({code})")
+                self.assertEqual(self.worker("status", name).stdout.splitlines()[0], f"status: failed({code})")
+                # 끊긴 회차도 마지막 응답 텍스트와, claude가 끝나며 남긴 출력이 보고서에 남는다.
+                self.assertEqual(
+                    (task / "report-0.md").read_text(encoding="utf-8"),
+                    "마지막 응답\n\n---\nJSON이 아닌 출력 원문:\n\n종료 직전 오류\n",
+                )
 
     def test_unknown_name_is_reported(self):
         for command in ("status", "diff", "rm", "fix"):
@@ -238,7 +311,8 @@ class WorkerTests(unittest.TestCase):
         # 워크트리 안에서 불러도 같은 워커를 찾는다.
         result = self.worker("fix", "feat/12-login", "테스트 실패를 고친다", cwd=self.task / "wt", STUB_EXIT="3")
         self.assertEqual(result.returncode, 3)
-        self.assertEqual(result.stdout.splitlines()[0], "status: failed(3)")
+        self.assertEqual(result.stdout.splitlines()[-3], "status: failed(3)")
+        self.assertTrue((self.task / "trace-1.jsonl").exists())
         call = self.last_call()
         args = call["args"]
         self.assertEqual(args[:4], ["-p", "테스트 실패를 고친다", "--resume", session])
@@ -394,7 +468,7 @@ class WorkerTests(unittest.TestCase):
 
         result = self.worker("run", "recruiter", "-", stdin="역할: 스크리너\n", cwd=docs)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), [
+        self.assertEqual(result.stdout.splitlines()[-3:], [
             "status: finished", f"cwd: {docs}", f"report: {task / 'report-0.md'}",
         ])
         call = self.last_call()
@@ -462,6 +536,122 @@ class WorkerTests(unittest.TestCase):
         result = self.worker("rm", "cto", cwd=docs)
         self.assertEqual(result.returncode, 1)
         self.assertTrue((self.home / ".orchestra/resume/cto").exists())
+
+    def test_new_prints_one_line_per_step_and_keeps_the_raw_stream(self):
+        result = self.worker(
+            "new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full", STUB_STDERR="경고: stderr 줄",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        session = (self.task / "session").read_text().strip()
+        self.assertEqual(result.stdout.splitlines(), [
+            f"▶ 시작 model=opus mode=new session={session[:8]}",
+            "  Read app.txt",
+            "  Agent Explore: 코드 찾기",
+            "    ↳ Bash git push origin main",
+            "    ↳ ✗ 권한 거부: Bash git push origin main",
+            "■ 완료 success turns=7 in=10 cc=12.0k cr=340.0k out=8.1k cost=$1.23 duration=2m05s denials=1",
+            "status: finished", f"worktree: {self.task / 'wt'}", f"report: {self.task / 'report-0.md'}",
+        ])
+        # 오케스트레이터 컨텍스트에는 사고 원문과 도구 결과 본문을 싣지 않는다.
+        self.assertNotIn("비밀", result.stdout)
+        args = self.last_call()["args"]
+        self.assertEqual(args[args.index("--output-format") + 1], "stream-json")
+        self.assertIn("--verbose", args)
+        self.assertIn("--forward-subagent-text", args)
+        # 원본 스트림은 줄 그대로, 보고서는 result 텍스트에 JSON이 아닌 출력을 덧붙여 남긴다.
+        trace = (self.task / "trace-0.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(json.loads(trace[0])["subtype"], "init")
+        self.assertIn("경고: stderr 줄", trace)
+        self.assertEqual(json.loads(trace[-1])["type"], "result")
+        self.assertEqual(
+            (self.task / "report-0.md").read_text(encoding="utf-8"),
+            "최종 보고서\n둘째 줄\n\n---\nJSON이 아닌 출력 원문:\n\n경고: stderr 줄\n",
+        )
+
+    def test_a_worker_without_a_result_keeps_its_last_reply(self):
+        docs = self.root / "docs"
+        docs.mkdir()
+        result = self.worker("run", "review", "-", stdin="질문\n", cwd=docs, STUB_STREAM="noresult", STUB_EXIT="1")
+        self.assertEqual(result.returncode, 1)
+        lines = result.stdout.splitlines()
+        self.assertTrue(lines[0].startswith("▶ 시작 model=opus mode=run session="))
+        self.assertEqual(lines[-4:-2], ["■ 결과 이벤트 없이 종료 (exit 1). 남은 출력은 보고서에 있음", "status: failed(1)"])
+        task = self.home / ".orchestra/docs/review"
+        self.assertEqual((task / "report-0.md").read_text(encoding="utf-8"), "마지막 응답\n")
+
+    def test_watch_replays_a_finished_worker(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full")
+        result = self.worker("watch", "feat/12-login")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = result.stdout
+        for expected in (
+            "== 세션 s-1 model=claude-opus-5-5", "[생각]", "  비밀 사고 내용", "→ Read app.txt",
+            "✓ Read 파일 본문 비밀", "→ Agent Explore: 코드 찾기", "┆ → Bash git push origin main",
+            "┆ ✗ Bash Permission to use Bash has been denied.", "[응답]", "  마지막 응답",
+            "== 완료 success turns=7 in=10 cc=12.0k cr=340.0k out=8.1k cost=$1.23 duration=2m05s denials=1",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, output)
+        # 터미널이 아니면 색 코드를 넣지 않는다.
+        self.assertNotIn("\x1b[", output)
+        quiet = self.worker("watch", "feat/12-login", "--no-thinking").stdout
+        self.assertNotIn("비밀 사고 내용", quiet)
+        self.assertIn("→ Read", quiet)
+
+    def test_watch_reads_the_claude_session_log_for_records_without_a_trace(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n")
+        (self.task / "trace-0.jsonl").unlink()
+        self.assertEqual(self.worker("watch", "feat/12-login").returncode, 1)
+        session = (self.task / "session").read_text().strip()
+        log = self.home / f".claude/projects/-shop/{session}.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text("\n".join(json.dumps(event, ensure_ascii=False) for event in (
+            {"type": "user", "isSidechain": False, "message": {"role": "user", "content": "예전 지시"}},
+            {"type": "assistant", "isSidechain": False, "message": {"content": [{"type": "text", "text": "예전 응답"}]}},
+        )) + "\n", encoding="utf-8")
+        result = self.worker("watch", "feat/12-login")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[지시] 예전 지시", result.stdout)
+        self.assertIn("  예전 응답", result.stdout)
+
+    def test_watch_follows_a_running_worker_until_it_ends(self):
+        release = self.root / "release"
+        process = self.start("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full", STUB_WAIT_FILE=str(release))
+        self.wait_until(lambda: self.trace_has(self.task / "trace-0.jsonl", "마지막 응답"))
+        watch = subprocess.Popen(
+            [WORKER, "watch", "feat/12-login"], cwd=self.repo, env=self.environment,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        self.addCleanup(lambda: watch.poll() is None and watch.kill())
+        time.sleep(1)
+        self.assertIsNone(watch.poll(), "실행 중인 워커를 끝까지 따라 읽지 않고 먼저 끝남")
+        release.touch()
+        output = watch.communicate(timeout=15)[0]
+        process.communicate(timeout=15)
+        self.assertIn("→ Read", output)
+        self.assertIn("== 완료 success", output)
+
+    def test_open_resumes_a_finished_worker_in_its_workdir(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n")
+        result = self.worker("open", "feat/12-login")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        call = self.last_call()
+        self.assertEqual(call["args"], ["--resume", (self.task / "session").read_text().strip()])
+        self.assertEqual(Path(call["cwd"]), self.task / "wt")
+        # 작업 경로(워크트리)가 사라진 워커는 열지 않는다.
+        self.assertEqual(self.worker("rm", "feat/12-login").returncode, 0)
+        calls = len(self.calls.read_text(encoding="utf-8").splitlines())
+        gone = self.worker("open", "feat/12-login")
+        self.assertEqual(gone.returncode, 1)
+        self.assertIn("작업 경로가 없음", gone.stderr)
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), calls)
+
+    def test_open_refuses_a_running_worker(self):
+        self.start("new", "feat/12-login", "-", stdin="브리핑\n", STUB_HANG="1")
+        result = self.worker("open", "feat/12-login")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("실행 중", result.stderr)
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
 
 
 if __name__ == "__main__":

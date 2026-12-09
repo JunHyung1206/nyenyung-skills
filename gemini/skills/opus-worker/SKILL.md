@@ -59,7 +59,7 @@ description: 로컬 `claude` CLI 워커에게 작업을 맡기고 결과를 종�
    EOF
    ```
 
-4. 명령은 `status`, `worktree`, `report` 세 줄만 출력한다. 보고서 파일을 읽는다. `status: finished`는 워커 프로세스가 끝났다는 뜻이고 `failed(N)`은 오류로 끝났다는 뜻이다. 작업 성공 여부는 5단계에서 확인한다.
+4. 명령은 실행 중에 진행 요약을 한 줄씩 내고(시작, 도구 호출, 도구 오류·권한 거부, 완료 시 turns·토큰·비용·시간, 서브에이전트의 호출은 `↳`로 들여씀), 끝에 `status`, `worktree`, `report` 세 줄을 낸다. 진행 요약은 흐름만 보는 용도이므로 결과는 보고서 파일을 읽는다. `status: finished`는 워커 프로세스가 끝났다는 뜻이고 `failed(N)`은 오류로 끝났다는 뜻이다. 작업 성공 여부는 5단계에서 확인한다.
 5. `~/.gemini/skills/opus-worker/scripts/worker path <브랜치>`가 알려 주는 워크트리에서 완료 조건 명령을 직접 실행하고, `~/.gemini/skills/opus-worker/scripts/worker diff <브랜치>`로 변경이 수정 범위 안인지 확인한다. 코드 리뷰는 워커가 끝낸 것을 보고서의 "리뷰에서 고친 것과 남긴 것"에서 읽는다. 코드를 바꿨는데 리뷰를 받지 않았다고 적혀 있으면 `worker fix`로 리뷰를 받게 한다. 이 `fix`도 7단계의 두 번 한도에 든다.
 6. 화면이 바뀌는 작업은 렌더링한 결과(스크린샷)를 직접 열어 정렬·잘림·간격을 확인한다.
 7. 완료 조건이 실패했거나 범위를 벗어났으면 `~/.gemini/skills/opus-worker/scripts/worker fix <브랜치> -`에 실패한 명령과 출력, 고칠 것을 넘겨 같은 워커가 이어서 고치게 한다. 이런 실패 재작업 `fix`는 작업당 두 번까지 하고, 그래도 실패하면 멈추고 실패 출력과 함께 사용자에게 보고한다. 두 번 한도는 5단계의 리뷰 요청과 이 실패 재작업에만 적용한다. 사용자가 결과를 보고 요청한 수정은 횟수와 상관없이 같은 브랜치 이름으로 `fix`해 잇는다.
@@ -81,7 +81,7 @@ description: 로컬 `claude` CLI 워커에게 작업을 맡기고 결과를 종�
    EOF
    ```
 
-2. 워커는 `status`, `cwd`, `report` 세 줄만 출력한다. 끝나면 `report-0.md`를 읽고 사용자에게 보고한다. 워커가 여럿이면 보고서를 종합한다.
+2. 워커는 진행 요약 줄 뒤에 `status`, `cwd`, `report` 세 줄을 출력한다. 끝나면 `report-0.md`를 읽고 사용자에게 보고한다. 워커가 여럿이면 보고서를 종합한다.
 3. 같은 질문·대상에 대한 후속 질문이나 다음 회차는 `~/.gemini/skills/opus-worker/scripts/worker fix <이름> -`로 세션을 잇는다. `run` 워커의 후속 질문에는 횟수 한도가 없다. 새 워커로 여는 기준은 "이어 쓰기와 새 워커"를 따른다.
 4. `~/.gemini/skills/opus-worker/scripts/worker rm <이름>`은 그 주제가 완전히 끝났을 때만 실행한다. 지우면 다음 회차를 이어 쓸 수 없다. 이어 갈 주제라면 지우지 않고 `HANDOFF.md`에 워커 이름을 적어 둔다.
 
@@ -89,4 +89,6 @@ description: 로컬 `claude` CLI 워커에게 작업을 맡기고 결과를 종�
 
 - `~/.gemini/skills/opus-worker/scripts/worker ls`: 지금 저장소·폴더의 워커 목록.
 - `~/.gemini/skills/opus-worker/scripts/worker status <이름>`: 상태와 가장 최근 보고서 경로. 백그라운드로 띄운 워커를 확인할 때 쓴다. `dead`는 워커가 끝나기 전에 명령이 강제 종료됐다는 뜻이다. 남은 `claude` 프로세스가 없는지 확인한 뒤 재작업을 시킨다.
-- 워커의 브리핑, 세션 ID, 모델, 회차별 보고서(`report-0.md`, 재작업은 `report-1.md`부터)는 `~/.orchestra/<저장소 또는 폴더>/<이름>/`에 남는다.
+- `~/.gemini/skills/opus-worker/scripts/worker watch <이름> [--no-thinking]`: 최신 회차의 사고, 도구 호출과 결과 요약, 서브에이전트 구분, 응답, 토큰·비용 요약을 보여 준다. 워커가 실행 중이면 끝날 때까지 따라 읽고, 끝난 워커는 처음부터 다시 보여 준다. 사용자가 별도 터미널에서 관전하는 명령이라 오케스트레이터는 실행하지 않고 명령만 알려 준다.
+- `~/.gemini/skills/opus-worker/scripts/worker open <이름>`: 끝난 워커의 세션을 작업 경로에서 Claude Code TUI(`claude --resume`)로 연다. 사용자가 직접 이어 대화할 때 쓰며, 실행 중인 워커는 같은 세션이 충돌하므로 열지 않고 실패한다.
+- 워커의 브리핑, 세션 ID, 모델, 회차별 보고서(`report-0.md`, 재작업은 `report-1.md`부터)와 원본 스트림(`trace-0.jsonl`부터)은 `~/.orchestra/<저장소 또는 폴더>/<이름>/`에 남는다.
