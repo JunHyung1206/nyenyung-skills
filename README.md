@@ -63,7 +63,7 @@ npx skills@latest add JunHyung1206/nyenyung-skills
 | 화면 구현과 UI·접근성 검토 | [frontend](skills/frontend/SKILL.md) |
 | 프로젝트 맥락 복원, 반복 실수 줄이기, 하네스 지침 다듬기 | [project-context](skills/project-context/SKILL.md), [workflow-improvement](skills/workflow-improvement/SKILL.md), [harness-tuning](skills/harness-tuning/SKILL.md) |
 | 경험과 결정 쓰기, 초독자 검토, 문장과 구조 퇴고 | [experience-writing](skills/experience-writing/SKILL.md), [fresh-read-review](skills/fresh-read-review/SKILL.md), [writing-tone](skills/writing-tone/SKILL.md) |
-| 학습 노트 정리, 강의 노트 다듬기, 교재 함께 공부하기 | [note](skills/note/SKILL.md), [lecture-note-refine](skills/lecture-note-refine/SKILL.md), [study-coach](skills/study-coach/SKILL.md) |
+| 학습 노트 정리, 강의 노트 다듬기, 프로젝트 공부 노트 쓰기, 교재 함께 공부하기 | [note](skills/note/SKILL.md), [lecture-note-refine](skills/lecture-note-refine/SKILL.md), [project-study-note](skills/project-study-note/SKILL.md), [study-coach](skills/study-coach/SKILL.md) |
 | Obsidian 기록 찾기·저장, 노트용 그림 만들기 | [obsidian-recall](skills/obsidian-recall/SKILL.md), [obsidian-save](skills/obsidian-save/SKILL.md), [vault-diagram](skills/vault-diagram/SKILL.md) |
 | 문서에 넣을 사례 그림 만들기 | [case-visual](skills/case-visual/SKILL.md) |
 
