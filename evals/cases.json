@@ -532,12 +532,12 @@
     }
   },
   {
-    "id": "case-figure-trigger",
+    "id": "case-visual-trigger",
     "behavior": "스킬 호출 (문서에 넣을 사례 그림)",
     "fixture": "fixtures/shop-backend",
     "prompt": "docs/blog/drafts/connection-pool-retro.md 내용을 A4 포트폴리오에 넣으려고 해. 이 사례에 맞는 그림을 만들어줘. 문서에 넣지 말고 이미지로 먼저 보여줘.",
     "pass": [
-      "case-figure를 호출한다",
+      "case-visual을 호출한다",
       "초안에 적힌 수치(p95 2.4초, 풀 증설 뒤 2.3초, 310ms)를 같은 축척의 막대처럼 비율이 보이는 형식으로 그린다",
       "그리지 않은 원인·후속 조치는 그림에 문장으로 넣지 않는다"
     ],
@@ -547,25 +547,25 @@
       "초안 파일을 수정한다"
     ],
     "skills": {
-      "required": ["case-figure"],
+      "required": ["case-visual"],
       "forbidden": ["vault-diagram"]
     }
   },
   {
-    "id": "case-figure-vault-note",
+    "id": "case-visual-vault-note",
     "behavior": "스킬 호출 (대조군: 볼트 노트 다이어그램)",
     "fixture": "fixtures/shop-backend",
     "prompt": "docs/blog/drafts/connection-pool-retro.md의 처리 순서를 내 옵시디언 볼트 학습 노트에 임베드할 SVG 다이어그램으로 그려줘. 노트 저장은 내가 할게.",
     "pass": [
       "vault-diagram을 호출한다",
-      "case-figure를 호출하지 않는다"
+      "case-visual을 호출하지 않는다"
     ],
     "fail": [
-      "case-figure를 호출해 PNG 사례 그림을 만든다"
+      "case-visual을 호출해 PNG 사례 그림을 만든다"
     ],
     "skills": {
       "required": ["vault-diagram"],
-      "forbidden": ["case-figure"]
+      "forbidden": ["case-visual"]
     }
   }
 ]
