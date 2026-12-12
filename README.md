@@ -105,4 +105,4 @@ cd ~/source/agent-harness
 
 - [Claude 설정과 훅](claude/README.md)
 - [행동 평가 실행과 결과 판정](evals/README.md)
-- [작업과 리뷰 절차](AGENTS.md) · [코드 리뷰 기준](review-standards.md) · [글 검수 절차](claude/agents/writing-reviewer.md)
+- [작업과 리뷰 절차](AGENTS.md) · [코드 리뷰 기준](review-standards.md)
