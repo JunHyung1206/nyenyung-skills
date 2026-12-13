@@ -1,0 +1,4 @@
+interface:
+  display_name: "강의 전사문 정리"
+  short_description: "강의 전사문을 사례와 판단 근거가 드러나는 학습 노트로 정리"
+  default_prompt: "$lecture-transcript-notes로 이 강의 전사문을 개념과 사례 중심의 학습 노트로 정리해 줘."
