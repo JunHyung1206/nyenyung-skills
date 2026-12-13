@@ -40,6 +40,8 @@ GIT_READ=(
 # 줄임꼴과 묶은 짧은 옵션은 패턴으로 막을 수 없다. 적지 않아도 Claude Code가 읽기만 하는 형태는 실행한다.
 # 위 명령의 --output은 파일을 쓴다. 거부가 허용보다 우선한다.
 GIT_DENY=("Bash(git diff *--output*)" "Bash(git log *--output*)" "Bash(git show *--output*)")
+# 워커 인증 토큰 파일은 워커가 읽지 못하게 한다. 무인 워커가 읽은 문서의 지시로 토큰을 내보내는 일을 막는다.
+TOKEN_DENY=("Read(~/.config/opus-worker/**)")
 ALLOW=(
   "Bash(./gradlew *)" "Bash(mvn *)"
   "Bash(npm ci)" "Bash(npm test)" "Bash(npm test *)" "Bash(npm run *)" "Bash(pnpm *)"
@@ -48,7 +50,7 @@ ALLOW=(
 )
 # 허용 범위에 들어가지만 막을 명령. 파일을 쓰는 git 옵션과 밖으로 내보내는 명령이다.
 DENY=(
-  "${GIT_DENY[@]}"
+  "${GIT_DENY[@]}" "${TOKEN_DENY[@]}"
   "Bash(./gradlew publish)" "Bash(./gradlew publish *)"
   "Bash(mvn deploy)" "Bash(mvn deploy *)"
   "Bash(pnpm publish)" "Bash(pnpm publish *)"
@@ -57,7 +59,7 @@ DENY=(
 READ_ALLOW=("Read" "Grep" "Glob" "${GIT_READ[@]}")
 # 읽기 전용 워커는 사용자 설정을 싣지 않는다. 그 설정의 거부·확인 규칙이 빠져 작업 폴더의 project·local 허용 규칙이
 # 그대로 통과하지 않도록, 사용자 설정이 막던 명령을 여기서 거부한다. 거부는 어느 출처의 허용보다 우선한다.
-READ_DENY=("${GIT_DENY[@]}" "Bash(git push)" "Bash(git push *)" "Bash(git reset --hard *)" "Read(**/.env)")
+READ_DENY=("${GIT_DENY[@]}" "${TOKEN_DENY[@]}" "Bash(git push)" "Bash(git push *)" "Bash(git reset --hard *)" "Read(**/.env)")
 
 usage() { echo "사용법: worker new|run|fix|diff|status|stop|path|rm|watch|open <이름> [...] 또는 worker ls" >&2; exit 1; }
 cmd="${1:-}"; name="${2:-}"

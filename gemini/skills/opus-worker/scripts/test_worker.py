@@ -469,7 +469,9 @@ class WorkerTests(unittest.TestCase):
             input="브리핑\n", capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([arg for arg in self.last_call()["args"] if arg.startswith("Read(")], [])
+        args = self.last_call()["args"]
+        allowed = args[args.index("--allowedTools") + 1:args.index("--disallowedTools")]
+        self.assertEqual([rule for rule in allowed if rule.startswith("Read(")], [])
 
     def test_fix_takes_an_instruction_from_stdin_or_a_file(self):
         docs = self.root / "resume"
