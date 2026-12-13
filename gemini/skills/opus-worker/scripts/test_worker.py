@@ -19,7 +19,8 @@ STUB = """#!/usr/bin/env python3
 import json, os, subprocess, sys, time
 calls = os.environ["STUB_CALLS"]
 with open(calls, "a", encoding="utf-8") as file:
-    file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid()}) + "\\n")
+    file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid(),
+                           "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")}) + "\\n")
 if os.environ.get("STUB_TRAP") == "1":
     import signal
     def on_term(signum, frame):
@@ -110,6 +111,7 @@ class WorkerTests(unittest.TestCase):
             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
         }
         self.environment.pop("CLAUDE_CONFIG_DIR", None)
+        self.environment.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
         self.git("init", "-q", "-b", "main")
         (self.repo / "app.txt").write_text("base\n", encoding="utf-8")
         self.git("add", "-A")
@@ -567,6 +569,25 @@ class WorkerTests(unittest.TestCase):
         self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_EDIT="1")
         self.assertNotEqual(self.worker("rm", "feat/12-login").returncode, 0)
         self.assertTrue((self.task / "wt/new.txt").exists())
+
+    def test_workers_use_the_long_lived_token_file_unless_the_environment_has_one(self):
+        # 토큰 파일이 없으면 claude의 기본 로그인을 그대로 쓴다.
+        self.assertEqual(self.worker("run", "no-token", "-", stdin="질문\n").returncode, 0)
+        self.assertIsNone(self.last_call()["token"])
+
+        token_file = self.home / ".config/opus-worker/oauth-token"
+        token_file.parent.mkdir(parents=True)
+        token_file.write_text("  file-token\n", encoding="utf-8")
+        self.assertEqual(self.worker("run", "from-file", "-", stdin="질문\n").returncode, 0)
+        self.assertEqual(self.last_call()["token"], "file-token")
+        # fix로 이어 쓰는 회차도 같은 토큰으로 실행된다.
+        self.assertEqual(self.worker("fix", "from-file", "다음 질문").returncode, 0)
+        self.assertEqual(self.last_call()["token"], "file-token")
+
+        # 이미 환경변수로 준 토큰이 있으면 파일보다 그 값을 따른다.
+        result = self.worker("run", "from-env", "-", stdin="질문\n", CLAUDE_CODE_OAUTH_TOKEN="env-token")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.last_call()["token"], "env-token")
 
     def test_run_executes_read_only_worker_outside_git_and_supports_fix_and_rm(self):
         docs = self.root / "resume"

@@ -92,6 +92,7 @@ cd ~/source/agent-harness
 - Gemini는 [opus-worker 스킬](gemini/skills/opus-worker/SKILL.md)의 절차대로 [`worker`](gemini/skills/opus-worker/scripts/worker)를 호출합니다. 코드 수정은 `worker new`(git 워크트리 격리), 파일 수정 없는 분석·진단·리뷰는 `worker run`(읽기 전용, git 밖에서도 동작)을 씁니다. Antigravity처럼 샌드박스가 있는 도구에서는 `worker`가 네트워크(`claude`)와 `~/.orchestra/`에 접근하므로 샌드박스 밖에서 실행하거나 허용 목록에 넣습니다.
 - 워커는 `claude -p`로 뜨는 Claude Code 세션이라 이 하네스의 `AGENTS.md`, 리뷰어, Stop 리뷰 훅을 그대로 따르고, 필요하면 서브에이전트로 일을 나눕니다. 모델은 `opus`가 기본이고 `WORKER_MODEL=fable`처럼 바꿉니다. 워커에게 허용하는 셸 명령은 `worker`의 `ALLOW`·`GIT_READ`에, 그 범위 안에서 막는 명령은 `DENY`·`GIT_DENY`에 적습니다.
 - 워커의 브리핑, 세션 ID, 모델, 회차별 보고서, 워크트리는 `~/.orchestra/<저장소 또는 폴더>/<이름>/`에 남습니다.
+- 워커는 무인으로 돌기 때문에, 대화형 로그인이 만료되면 모두 인증 실패로 멈춥니다. 터미널에서 `claude setup-token`으로 장기 토큰을 만들어 `~/.config/opus-worker/oauth-token`에 두면(권한 600) `worker`가 그 토큰을 워커에게만 넘깁니다. 환경변수 `CLAUDE_CODE_OAUTH_TOKEN`이 이미 있으면 그 값을 따릅니다.
 
 ## 브랜치와 병합
 
