@@ -14,6 +14,7 @@ HARNESS = WORKER.parents[4]
 
 # claude 대신 실행된다. 받은 인자를 기록하고, 워커처럼 커밋 하나와 커밋하지 않은 변경을 남긴다.
 # STUB_STREAM이 있으면 실측한 stream-json 형식의 이벤트를 낸다(full: result까지, noresult: result 없이).
+# STUB_USAGE=1이면 메인·서브에이전트 assistant 이벤트에 usage를 싣고, STUB_ERROR_RESULT는 그 문구로 실패한 result를 낸다.
 STUB = """#!/usr/bin/env python3
 import json, os, subprocess, sys, time
 calls = os.environ["STUB_CALLS"]
@@ -45,6 +46,15 @@ if stream:
           "input": {"command": "git push origin main"}})})
     emit({"type": "user", **message("t2", {"type": "tool_result", "tool_use_id": "t3", "is_error": True,
           "content": [{"type": "text", "text": "Permission to use Bash has been denied."}]})})
+    if os.environ.get("STUB_USAGE") == "1":
+        def usage(parent, fresh, created, read):
+            event = {"type": "assistant", **message(parent, {"type": "text", "text": "중간 응답"})}
+            event["message"]["usage"] = {"input_tokens": fresh, "cache_creation_input_tokens": created,
+                                         "cache_read_input_tokens": read, "output_tokens": 500}
+            emit(event)
+        usage(None, 100, 9900, 40000)
+        usage("t2", 5000, 45000, 250000)
+        usage(None, 2000, 18000, 100000)
     emit({"type": "assistant", **message(None, {"type": "text", "text": "마지막 응답"})})
 else:
     print("워커 보고", flush=True)
@@ -61,6 +71,9 @@ if stream == "full":
           "usage": {"input_tokens": 10, "cache_creation_input_tokens": 12000, "cache_read_input_tokens": 340000,
                     "output_tokens": 8100},
           "permission_denials": [{"tool_name": "Bash"}]})
+if os.environ.get("STUB_ERROR_RESULT"):
+    emit({"type": "result", "subtype": "success", "is_error": True, "result": os.environ["STUB_ERROR_RESULT"],
+          "num_turns": 1, "duration_ms": 900, "total_cost_usd": 0, "usage": {}})
 if os.environ.get("STUB_EDIT") == "1":
     with open("app.txt", "a", encoding="utf-8") as file:
         file.write("committed\\n")
@@ -263,8 +276,106 @@ class WorkerTests(unittest.TestCase):
                     "마지막 응답\n\n---\nJSON이 아닌 출력 원문:\n\n종료 직전 오류\n",
                 )
 
+    def test_stop_ends_a_running_worker_and_marks_it_stopped(self):
+        process = self.start(
+            "new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="noresult", STUB_HANG="1", STUB_TRAP="1",
+        )
+        claude = self.last_call()["pid"]
+        self.wait_until(lambda: self.trace_has(self.task / "trace-0.jsonl", "마지막 응답"))
+        stop = self.worker("stop", "feat/12-login")
+        self.assertEqual(stop.returncode, 0, stop.stderr)
+        self.assertEqual(stop.stdout.splitlines(), ["status: stopped"])
+        # stop이 돌아왔을 때는 claude까지 끝나 있다.
+        with self.assertRaises(ProcessLookupError):
+            os.kill(claude, 0)
+        output = process.communicate(timeout=15)[0].decode()
+        self.assertEqual(output.splitlines()[-3:], [
+            "status: stopped", f"worktree: {self.task / 'wt'}", f"report: {self.task / 'report-0.md'}",
+        ])
+        self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: stopped")
+        self.assertIn("feat/12-login\tnew\tstopped\t1\t", self.worker("ls").stdout)
+        # 끊은 워커도 같은 세션으로 이어 쓸 수 있고, 다음 회차는 stopped로 남지 않는다.
+        follow = self.worker("fix", "feat/12-login", "이어서")
+        self.assertEqual(follow.stdout.splitlines()[-3], "status: finished")
+
+    def test_stop_refuses_a_worker_that_is_not_running(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_EXIT="2")
+        result = self.worker("stop", "feat/12-login")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("실행 중이 아님 (status: failed(2))", result.stderr)
+        self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: failed(2)")
+        self.assertEqual(self.worker("fix", "feat/12-login", "이어서").stdout.splitlines()[-3], "status: finished")
+
+        # 강제 종료돼 status가 running으로 남은 워커(dead)도 건드리지 않는다.
+        docs = self.root / "docs"
+        docs.mkdir()
+        self.calls.unlink()  # start()가 이번 claude 실행을 기다리게 앞 기록을 비운다.
+        process = self.start("run", "review", "-", stdin="질문\n", cwd=docs, STUB_HANG="1")
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        task = self.home / ".orchestra/docs/review"
+        result = self.worker("stop", "review", cwd=docs)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("실행 중이 아님 (status: dead)", result.stderr)
+        self.assertEqual(self.worker("status", "review", cwd=docs).stdout.splitlines()[0], "status: dead")
+        self.assertEqual((task / "status").read_text(), "running\n")
+        self.assertFalse((task / "stop-requested").exists())
+
+    LIMIT_TEXT = (
+        "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage"
+        " · your 5-hour limit resets 4:10am (Asia/Seoul)"
+    )
+    LIMITED = "limited (your 5-hour limit resets 4:10am (Asia/Seoul))"
+
+    def test_a_usage_limit_failure_is_reported_as_limited(self):
+        docs = self.root / "docs"
+        docs.mkdir()
+        cases = {
+            "result": {"STUB_STREAM": "noresult", "STUB_ERROR_RESULT": self.LIMIT_TEXT},
+            "plain": {"STUB_STDERR": self.LIMIT_TEXT},
+        }
+        for name, environment in cases.items():
+            with self.subTest(source=name):
+                task = self.home / f".orchestra/docs/{name}"
+                result = self.worker("run", name, "-", stdin="질문\n", cwd=docs, STUB_EXIT="1", **environment)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout.splitlines()[-3:], [
+                    f"status: {self.LIMITED}", f"cwd: {docs}", f"report: {task / 'report-0.md'}",
+                ])
+                self.assertEqual(self.worker("status", name, cwd=docs).stdout.splitlines()[0], f"status: {self.LIMITED}")
+                self.assertIn(f"{name}\trun\t{self.LIMITED}\t1\t", self.worker("ls", cwd=docs).stdout)
+                self.assertIn("spend limit", (task / "report-0.md").read_text(encoding="utf-8"))
+        # 리셋 안내가 없는 한도 문구는 limited만 적는다.
+        bare = self.worker("run", "bare", "-", stdin="질문\n", cwd=docs, STUB_EXIT="1", STUB_STDERR="Claude usage limit reached")
+        self.assertEqual(bare.stdout.splitlines()[-3], "status: limited")
+        # 한도가 풀린 뒤 이어 쓴 회차에는 앞 회차의 limited가 남지 않는다.
+        self.assertEqual(self.worker("fix", "plain", "이어서", cwd=docs).stdout.splitlines()[-3], "status: finished")
+
+    def test_a_failure_without_a_limit_notice_stays_failed(self):
+        docs = self.root / "docs"
+        docs.mkdir()
+        # 다른 종류의 한도(컨텍스트, API rate limit)는 사용 한도로 치지 않는다.
+        result = self.worker(
+            "run", "review", "-", stdin="질문\n", cwd=docs, STUB_EXIT="1",
+            STUB_STREAM="noresult", STUB_ERROR_RESULT="Context limit reached", STUB_STDERR="API Error: 429 rate limit exceeded",
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.splitlines()[-3], "status: failed(1)")
+        # 정상으로 끝난 회차는 보고서가 한도 문구를 인용해도 finished다.
+        quoted = self.worker("run", "quoted", "-", stdin="질문\n", cwd=docs, STUB_STREAM="full", STUB_STDERR=self.LIMIT_TEXT)
+        self.assertEqual(quoted.returncode, 0)
+        self.assertEqual(quoted.stdout.splitlines()[-3], "status: finished")
+
+    def test_the_summary_shows_the_peak_context_of_the_main_session(self):
+        result = self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full", STUB_USAGE="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # 메인 이벤트는 50k와 120k, 서브에이전트 이벤트는 300k다. 서브에이전트 값은 넣지 않는다.
+        summary = "success turns=7 in=10 cc=12.0k cr=340.0k out=8.1k peak=120.0k cost=$1.23 duration=2m05s denials=1"
+        self.assertEqual(result.stdout.splitlines()[-4], f"■ 완료 {summary}")
+        self.assertIn(f"== 완료 {summary}", self.worker("watch", "feat/12-login").stdout)
+
     def test_unknown_name_is_reported(self):
-        for command in ("status", "diff", "rm", "fix"):
+        for command in ("status", "diff", "rm", "fix", "stop"):
             with self.subTest(command=command):
                 result = self.worker(command, "feat/none", "지시")
                 self.assertEqual(result.returncode, 1)

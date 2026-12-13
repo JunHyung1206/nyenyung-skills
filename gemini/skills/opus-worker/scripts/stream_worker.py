@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """opus-worker가 `claude -p --output-format stream-json` 출력을 다룬다. Python 3.9 표준 라이브러리만 쓴다.
 
-  stream_worker.py run --label L --model M --session S --cwd D --trace T --report R -- claude ...
+  stream_worker.py run --label L --model M --session S --cwd D --trace T --report R --limit-file F -- claude ...
       claude를 자식으로 실행하고, 원본 스트림은 trace에 줄마다 기록하고, 표준출력에는 진행 한 줄씩만 낸다.
-      끝나면 최종 보고서를 report에 쓴다. TERM·INT·HUP을 받으면 claude를 끝낸 뒤 128+신호 번호로 끝난다.
+      끝나면 최종 보고서를 report에 쓴다. 사용·지출 한도로 실패했으면 리셋 안내를 limit-file에 남긴다.
+      TERM·INT·HUP을 받으면 claude를 끝낸 뒤 128+신호 번호로 끝난다.
   stream_worker.py watch <trace 또는 세션 jsonl> [--pid P --status-file F] [--no-thinking]
       기록을 읽기 좋게 보여 준다. --pid가 살아 있고 상태가 running이면 끝날 때까지 따라 읽는다.
 """
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -17,6 +19,9 @@ import time
 
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 FILE_TOOLS = ("Read", "Edit", "MultiEdit", "Write", "NotebookEdit")
+CONTEXT_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+# Claude 구독의 사용·지출 한도 안내. 컨텍스트 한도나 API rate limit 같은 다른 한도는 넣지 않는다.
+LIMIT = re.compile(r"\b(?:usage|spend|spending|5-hour|weekly|session) limit\b", re.IGNORECASE)
 
 
 def short(text, limit=100):
@@ -99,7 +104,26 @@ def duration(ms):
     return "{}m{:02d}s".format(seconds // 60, seconds % 60) if seconds >= 60 else "{}s".format(seconds)
 
 
-def result_summary(result):
+def context_tokens(event):
+    """메인 세션의 assistant 이벤트가 한 번에 실은 컨텍스트 크기. 서브에이전트 이벤트는 0으로 친다."""
+    if event.get("type") != "assistant" or event.get("parent_tool_use_id") or event.get("isSidechain"):
+        return 0
+    usage = (event.get("message") or {}).get("usage")
+    if not isinstance(usage, dict):
+        return 0
+    return sum(usage.get(key) or 0 for key in CONTEXT_KEYS)
+
+
+def limit_notice(text):
+    """한도 문구가 있으면 그 줄의 리셋 안내(없으면 빈 문자열)를, 한도 문구가 없으면 None을 돌려준다."""
+    for line in text.splitlines():
+        if LIMIT.search(line):
+            parts = (part.strip() for part in re.split(r"[·∙|]", line))
+            return next((short(part, 120) for part in parts if "reset" in part.lower()), "")
+    return None
+
+
+def result_summary(result, peak=0):
     usage = result.get("usage") or {}
     parts = [
         "turns={}".format(result.get("num_turns", "?")),
@@ -107,13 +131,14 @@ def result_summary(result):
         "cc={}".format(human(usage.get("cache_creation_input_tokens"))),
         "cr={}".format(human(usage.get("cache_read_input_tokens"))),
         "out={}".format(human(usage.get("output_tokens"))),
+        "peak={}".format(human(peak)) if peak else "",
         "cost=${:.2f}".format(result.get("total_cost_usd") or 0),
         "duration={}".format(duration(result.get("duration_ms"))),
     ]
     denials = result.get("permission_denials") or []
     if denials:
         parts.append("denials={}".format(len(denials)))
-    return " ".join(parts)
+    return " ".join(part for part in parts if part)
 
 
 class Progress:
@@ -126,6 +151,7 @@ class Progress:
         self.result = None
         self.last_text = None
         self.raw = []
+        self.peak = 0
 
     def feed(self, line):
         event = parse(line)
@@ -135,6 +161,7 @@ class Progress:
             return
         indent = "    ↳ " if event.get("parent_tool_use_id") else "  "
         kind = event.get("type")
+        self.peak = max(self.peak, context_tokens(event))
         if kind == "assistant":
             for block in blocks(event):
                 if block.get("type") == "tool_use":
@@ -158,7 +185,15 @@ class Progress:
         if self.result is None:
             return "■ 결과 이벤트 없이 종료 (exit {}). 남은 출력은 보고서에 있음".format(code)
         state = "실패" if self.result.get("is_error") else "완료"
-        return "■ {} {} {}".format(state, self.result.get("subtype", "?"), result_summary(self.result))
+        return "■ {} {} {}".format(state, self.result.get("subtype", "?"), result_summary(self.result, self.peak))
+
+    def limit_notice(self, code):
+        """사용·지출 한도로 실패했는지 result 텍스트와 JSON이 아닌 출력에서 가려낸다. 정상으로 끝난 회차는 보지 않는다."""
+        failed = code != 0 or self.result is None or bool(self.result.get("is_error"))
+        if not failed:
+            return None
+        body = self.result.get("result") if self.result else None
+        return limit_notice((body if isinstance(body, str) else "") + "\n" + "".join(self.raw))
 
     def report(self):
         """result 텍스트를 보고서로 쓰고, 없으면 마지막 응답 텍스트를 쓴다. JSON이 아닌 출력은 빠짐없이 덧붙인다."""
@@ -248,6 +283,10 @@ def run(opts):
         holder["stopping"] = True
     with open(opts.report, "w", encoding="utf-8") as report:
         report.write(progress.report())
+    notice = progress.limit_notice(code)
+    if notice is not None:
+        with open(opts.limit_file, "w", encoding="utf-8") as limit:
+            limit.write(notice + "\n")
     emit(progress.finish_line(code))
     return code
 
@@ -261,6 +300,7 @@ class Renderer:
         self.thinking = thinking
         self.tools = {}
         self.cwd = ""
+        self.peak = 0
 
     def paint(self, code, text):
         return "\x1b[{}m{}\x1b[0m".format(code, text) if self.color else text
@@ -280,6 +320,7 @@ class Renderer:
         sub = bool(event.get("parent_tool_use_id")) or bool(event.get("isSidechain"))
         prefix = self.paint("35", "┆ ") if sub else ""
         kind = event.get("type")
+        self.peak = max(self.peak, context_tokens(event))
         if kind == "system" and event.get("subtype") == "init":
             self.cwd = event.get("cwd") or ""
             self.write("", "== 세션 {} model={} cwd={}".format(
@@ -292,7 +333,7 @@ class Renderer:
                 self.render_user(prefix, block)
         elif kind == "result":
             state = "실패" if event.get("is_error") else "완료"
-            self.write("", "== {} {} {}".format(state, event.get("subtype", "?"), result_summary(event)),
+            self.write("", "== {} {} {}".format(state, event.get("subtype", "?"), result_summary(event, self.peak)),
                        "1;31" if event.get("is_error") else "1;32")
 
     def render_assistant(self, prefix, block):
@@ -389,7 +430,7 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="stream_worker.py")
     actions = parser.add_subparsers(dest="action", required=True)
     run_parser = actions.add_parser("run")
-    for option in ("--label", "--model", "--session", "--cwd", "--trace", "--report"):
+    for option in ("--label", "--model", "--session", "--cwd", "--trace", "--report", "--limit-file"):
         run_parser.add_argument(option, required=True)
     watch_parser = actions.add_parser("watch")
     watch_parser.add_argument("path")

@@ -6,12 +6,14 @@
 #   worker fix    <이름>   <지시 | 파일 | ->  같은 워커 세션에 후속 지시 (있는 파일 경로면 그 내용, -: 표준입력)
 #   worker diff   <브랜치>                    시작 커밋 대비 변경 (커밋하지 않은 것 포함, new 워커 전용)
 #   worker status <이름>                      상태와 가장 최근 보고서 경로
+#   worker stop   <이름>                      실행 중인 워커를 끝냄 (상태는 stopped)
 #   worker path   <이름>                      워커 작업 경로
 #   worker rm     <이름>                      워크트리 제거(new: 브랜치·기록 유지) 또는 기록 제거(run)
 #   worker ls                                 현재 저장소·폴더의 워커 목록 (이름, 모드, 상태, 회차 수, 모델, 브리핑 첫 줄)
 #   worker watch  <이름> [--no-thinking]      최신 회차의 사고·도구 호출을 보여 줌 (실행 중이면 끝날 때까지 따라 읽음)
 #   worker open   <이름>                      끝난 워커의 세션을 작업 경로에서 Claude Code TUI로 엶
 # new·run·fix는 진행 한 줄 요약을 실시간으로 내고, 끝에 status·cwd(또는 worktree)·report 세 줄을 낸다.
+# status는 finished, failed(종료 코드), stopped(worker stop으로 끝냄), limited(Claude 사용·지출 한도, 리셋 안내가 붙음)이다.
 set -euo pipefail
 
 # 비로그인 셸(앱·에이전트)에서는 Homebrew나 ~/.local/bin이 PATH에 빠질 수 있다. 기존 PATH를 앞세워 테스트 스텁을 가리지 않는다.
@@ -49,7 +51,7 @@ READ_ALLOW=("Read" "Grep" "Glob" "${GIT_READ[@]}")
 # 그대로 통과하지 않도록, 사용자 설정이 막던 명령을 여기서 거부한다. 거부는 어느 출처의 허용보다 우선한다.
 READ_DENY=("${GIT_DENY[@]}" "Bash(git push)" "Bash(git push *)" "Bash(git reset --hard *)" "Read(**/.env)")
 
-usage() { echo "사용법: worker new|run|fix|diff|status|path|rm|watch|open <이름> [...] 또는 worker ls" >&2; exit 1; }
+usage() { echo "사용법: worker new|run|fix|diff|status|stop|path|rm|watch|open <이름> [...] 또는 worker ls" >&2; exit 1; }
 cmd="${1:-}"; name="${2:-}"
 [[ -n "$cmd" && ( -n "$name" || "$cmd" == "ls" ) ]] || usage
 
@@ -118,8 +120,10 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
   local round="${report##*/report-}"; round="${round%.md}"
   # stream_worker.py가 claude를 자식으로 띄워, 원본 스트림은 trace에 남기고 표준출력에는 진행 한 줄씩만 낸다.
   local runner=(python3 "$stream" run --label "$cmd" --model "$model" --session "$(cat "$dir/session")"
-    --cwd "$workdir" --trace "$dir/trace-$round.jsonl" --report "$report" --)
+    --cwd "$workdir" --trace "$dir/trace-$round.jsonl" --report "$report" --limit-file "$dir/limit" --)
   local output=(--output-format stream-json --verbose --forward-subagent-text)
+  # 앞 회차가 강제 종료돼 남았을 수 있는 표식을 지운다.
+  rm -f "$dir/stop-requested" "$dir/limit"
   echo "running" > "$dir/status"
   echo $$ > "$dir/pid"
   # 보고서는 끝날 때 채워진다. 실행 중에도 회차 계산(report_count)과 status가 이 회차를 보도록 먼저 만든다.
@@ -162,7 +166,19 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
   trap - TERM INT HUP
   wait "$child" 2>/dev/null || true
   # finished는 워커 프로세스가 끝났다는 뜻이다. 작업 성공은 오케스트레이터가 따로 확인한다.
-  if [[ "$code" -eq 0 ]]; then echo "finished" > "$dir/status"; else echo "failed($code)" > "$dir/status"; fi
+  # worker stop이 남긴 표식이 있으면 stopped, stream_worker.py가 한도 실패로 판정했으면 리셋 안내를 붙여 limited로 적는다.
+  local limit_note
+  if [[ -f "$dir/stop-requested" ]]; then
+    echo "stopped" > "$dir/status"
+  elif [[ -f "$dir/limit" ]]; then
+    limit_note="$(cat "$dir/limit")"
+    echo "limited${limit_note:+ ($limit_note)}" > "$dir/status"
+  elif [[ "$code" -eq 0 ]]; then
+    echo "finished" > "$dir/status"
+  else
+    echo "failed($code)" > "$dir/status"
+  fi
+  rm -f "$dir/stop-requested" "$dir/limit"
   # 워커 출력 원문은 trace와 보고서 파일에 남기고, 오케스트레이터에게는 진행 요약 뒤에 세 줄을 돌려준다.
   echo "status: $(cat "$dir/status")"
   if [[ "$mode" == "run" ]]; then echo "cwd: $workdir"; else echo "worktree: $workdir"; fi
@@ -250,6 +266,26 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     echo "status: $state"
     if [[ "$mode" == "run" ]]; then echo "cwd: $(cat "$dir/cwd")"; else echo "worktree: $wt"; fi
     echo "latest_report: ${latest:-none}"
+    ;;
+  stop)
+    need_task
+    state="$(task_state "$dir")"
+    [[ "$state" == "running" ]] || { echo "'$name' 워커는 실행 중이 아님 (status: $state)" >&2; exit 1; }
+    pid="$(cat "$dir/pid")"
+    # status는 run_worker만 쓴다. 표식을 남기고 TERM을 보내면, 끝나는 run_worker가 failed(143) 대신 stopped로 적는다.
+    : > "$dir/stop-requested"
+    kill -TERM "$pid" 2>/dev/null || true
+    for ((i = 0; i < 150; i++)); do
+      alive "$pid" || break
+      sleep 0.2
+    done
+    if alive "$pid"; then
+      echo "'$name' 워커가 30초 안에 끝나지 않음 (pid $pid)" >&2
+      exit 1
+    fi
+    # 표식을 보기 전에 스스로 끝난 워커라면 표식이 남는다. 다음 회차가 stopped로 적히지 않게 지운다.
+    rm -f "$dir/stop-requested"
+    echo "status: $(task_state "$dir")"
     ;;
   path)
     if [[ -f "$dir/cwd" ]]; then cat "$dir/cwd"; else echo "$wt"; fi
