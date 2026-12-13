@@ -52,9 +52,10 @@ if stream:
             event["message"]["usage"] = {"input_tokens": fresh, "cache_creation_input_tokens": created,
                                          "cache_read_input_tokens": read, "output_tokens": 500}
             emit(event)
-        usage(None, 100, 9900, 40000)
-        usage("t2", 5000, 45000, 250000)
+        # 최대값이 마지막 메인 이벤트가 아니어야 마지막 값으로 덮어쓰는 결함을 잡는다.
         usage(None, 2000, 18000, 100000)
+        usage("t2", 5000, 45000, 250000)
+        usage(None, 100, 9900, 40000)
     emit({"type": "assistant", **message(None, {"type": "text", "text": "마지막 응답"})})
 else:
     print("워커 보고", flush=True)

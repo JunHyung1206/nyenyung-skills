@@ -122,7 +122,7 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
   local runner=(python3 "$stream" run --label "$cmd" --model "$model" --session "$(cat "$dir/session")"
     --cwd "$workdir" --trace "$dir/trace-$round.jsonl" --report "$report" --limit-file "$dir/limit" --)
   local output=(--output-format stream-json --verbose --forward-subagent-text)
-  # 앞 회차가 강제 종료돼 남았을 수 있는 표식을 지운다.
+  # 앞 회차가 강제 종료됐거나 worker stop 직전에 스스로 끝나 남았을 수 있는 표식을 지운다.
   rm -f "$dir/stop-requested" "$dir/limit"
   echo "running" > "$dir/status"
   echo $$ > "$dir/pid"
@@ -283,8 +283,6 @@ $brief" "$dir/report-0.md" --session-id "$sid"
       echo "'$name' 워커가 30초 안에 끝나지 않음 (pid $pid)" >&2
       exit 1
     fi
-    # 표식을 보기 전에 스스로 끝난 워커라면 표식이 남는다. 다음 회차가 stopped로 적히지 않게 지운다.
-    rm -f "$dir/stop-requested"
     echo "status: $(task_state "$dir")"
     ;;
   path)
