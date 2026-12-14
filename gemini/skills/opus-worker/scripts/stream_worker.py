@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""opus-worker가 `claude -p --output-format stream-json` 출력을 다룬다. Python 3.9 표준 라이브러리만 쓴다.
+"""opus-worker가 `claude -p --input-format stream-json --output-format stream-json`을 다룬다. Python 3.9 표준 라이브러리만 쓴다.
 
-  stream_worker.py run --label L --model M --session S --cwd D --trace T --report R --limit-file F -- claude ...
-      claude를 자식으로 실행하고, 원본 스트림은 trace에 줄마다 기록하고, 표준출력에는 진행 한 줄씩만 낸다.
+  stream_worker.py run --label L --model M --session S --cwd D --trace T --report R --limit-file F
+                       --inbox I --stop-file P -- claude ...  < 프롬프트
+      claude를 자식으로 실행하고, 표준입력으로 받은 프롬프트를 claude의 stdin에 첫 메시지로 넣는다.
+      원본 스트림은 trace에 줄마다 기록하고, 표준출력에는 진행 한 줄씩만 낸다.
+      실행 중 inbox 폴더에 들어온 파일은 추가 지시로 넣는다. claude는 stdin이 닫혀야 끝나므로, 턴이 끝났을 때
+      inbox를 치워 새 지시를 막고 남은 지시가 없으면 stdin을 닫는다. stop-file이 생기면 중단(interrupt)을 요청한다.
       끝나면 최종 보고서를 report에 쓴다. 사용·지출 한도로 실패했으면 리셋 안내를 limit-file에 남긴다.
       TERM·INT·HUP을 받으면 claude를 끝낸 뒤 128+신호 번호로 끝난다.
   stream_worker.py watch <trace 또는 세션 jsonl> [--pid P --status-file F] [--no-thinking]
@@ -12,12 +16,18 @@ import argparse
 import json
 import os
 import re
+import select
 import signal
 import subprocess
 import sys
 import time
+import uuid
 
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+# 중단을 요청한 뒤 이만큼 기다려도 턴이 끝나지 않으면 stdin을 닫는다. 그래도 남으면 worker stop이 TERM을 보낸다.
+INTERRUPT_GRACE = 5
+# 구독 한도 창. rate_limit_event의 unifiedWindows 키와 요약 줄에 쓸 이름이다.
+RATE_WINDOWS = (("five_hour", "5h"), ("seven_day", "7d"))
 FILE_TOOLS = ("Read", "Edit", "MultiEdit", "Write", "NotebookEdit")
 CONTEXT_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 # Claude 구독의 사용·지출 한도 안내. 컨텍스트 한도나 API rate limit 같은 다른 한도는 넣지 않는다.
@@ -123,7 +133,31 @@ def limit_notice(text):
     return None
 
 
-def result_summary(result, peak=0):
+class RateLimits:
+    """rate_limit_event에서 한도 창별 사용률의 처음 값과 마지막 값을 모은다."""
+
+    def __init__(self):
+        self.seen = {}
+
+    def feed(self, event):
+        if event.get("type") != "rate_limit_event":
+            return
+        windows = (event.get("rate_limit_info") or {}).get("unifiedWindows") or {}
+        for key, label in RATE_WINDOWS:
+            value = (windows.get(key) or {}).get("utilization")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                self.seen.setdefault(label, [round(value * 100)] * 2)[1] = round(value * 100)
+
+    def summary(self):
+        parts = []
+        for _, label in RATE_WINDOWS:
+            if label in self.seen:
+                first, last = self.seen[label]
+                parts.append("{}={}%".format(label, first) if first == last else "{}={}%→{}%".format(label, first, last))
+        return " ".join(parts)
+
+
+def result_summary(result, peak=0, limits=""):
     usage = result.get("usage") or {}
     parts = [
         "turns={}".format(result.get("num_turns", "?")),
@@ -138,31 +172,51 @@ def result_summary(result, peak=0):
     denials = result.get("permission_denials") or []
     if denials:
         parts.append("denials={}".format(len(denials)))
+    parts.append(limits)
     return " ".join(part for part in parts if part)
 
 
 class Progress:
     """스트림 이벤트를 받아 진행 한 줄을 내고, 보고서에 쓸 내용을 모은다."""
 
-    def __init__(self, cwd, emit):
+    def __init__(self, cwd, emit, prompt_uuid=None):
         self.cwd = cwd
         self.emit = emit
+        self.prompt_uuid = prompt_uuid
         self.tools = {}
-        self.result = None
+        self.results = []
         self.last_text = None
         self.raw = []
+        self.undelivered = []
+        # stdin에 썼지만 claude가 아직 읽었다고 알리지 않은 추가 지시(uuid → 원문). 읽기 전에 claude가 끝나면 전달되지 않은 것이다.
+        self.awaiting = {}
         self.peak = 0
+        self.stopping = False
+        self.limits = RateLimits()
+
+    @property
+    def result(self):
+        """마지막 result. 비용·토큰은 프로세스 누적값이라 요약과 판정은 이 값을 본다."""
+        return self.results[-1] if self.results else None
 
     def feed(self, line):
+        """이벤트 하나를 처리하고 그 type을 돌려준다. JSON이 아닌 줄은 None을 돌려준다."""
         event = parse(line)
         if event is None:
             if line.strip():
                 self.raw.append(line if line.endswith("\n") else line + "\n")
-            return
+            return None
         indent = "    ↳ " if event.get("parent_tool_use_id") else "  "
         kind = event.get("type")
         self.peak = max(self.peak, context_tokens(event))
-        if kind == "assistant":
+        self.limits.feed(event)
+        if kind == "user" and event.get("isReplay"):
+            # stdin으로 넣은 메시지를 claude가 읽은 시점이다. 첫 프롬프트는 진행 줄에 내지 않는다.
+            self.awaiting.pop(event.get("uuid"), None)
+            if event.get("uuid") != self.prompt_uuid:
+                text = content_text((event.get("message") or {}).get("content"))
+                self.emit("  ✉ 추가 지시 전달: {}".format(short(text, 80)))
+        elif kind == "assistant":
             for block in blocks(event):
                 if block.get("type") == "tool_use":
                     name = block.get("name", "?")
@@ -175,17 +229,29 @@ class Progress:
             for block in blocks(event):
                 if block.get("type") == "tool_result" and block.get("is_error"):
                     name, target = self.tools.get(block.get("tool_use_id"), ("?", ""))
-                    denied = "permission" in content_text(block.get("content")).lower()
-                    label = "권한 거부" if denied else "오류"
+                    text = content_text(block.get("content")).lower()
+                    # worker stop의 중단 요청으로 끊긴 도구는 권한 문제가 아니다.
+                    if self.stopping:
+                        label = "중단"
+                    else:
+                        label = "권한 거부" if "permission" in text else "오류"
                     self.emit("{}✗ {}: {} {}".format(indent, label, name, target).rstrip())
         elif kind == "result":
-            self.result = event
+            self.results.append(event)
+        return kind
+
+    def lost(self, texts):
+        """넣지 못한 추가 지시를 진행 줄과 보고서에 남긴다."""
+        for text in texts:
+            self.emit("  ✉ 전달하지 못한 추가 지시: {}".format(short(text, 80)))
+        self.undelivered.extend(texts)
 
     def finish_line(self, code):
         if self.result is None:
             return "■ 결과 이벤트 없이 종료 (exit {}). 남은 출력은 보고서에 있음".format(code)
         state = "실패" if self.result.get("is_error") else "완료"
-        return "■ {} {} {}".format(state, self.result.get("subtype", "?"), result_summary(self.result, self.peak))
+        summary = result_summary(self.result, self.peak, self.limits.summary())
+        return "■ {} {} {}".format(state, self.result.get("subtype", "?"), summary)
 
     def limit_notice(self, code):
         """사용·지출 한도로 실패했는지 result 텍스트와 JSON이 아닌 출력에서 가려낸다. 정상으로 끝난 회차는 보지 않는다."""
@@ -196,23 +262,20 @@ class Progress:
         return limit_notice((body if isinstance(body, str) else "") + "\n" + "".join(self.raw))
 
     def report(self):
-        """result 텍스트를 보고서로 쓰고, 없으면 마지막 응답 텍스트를 쓴다. JSON이 아닌 출력은 빠짐없이 덧붙인다."""
-        body = self.result.get("result") if self.result else None
-        if not isinstance(body, str) or not body.strip():
-            body = self.last_text
+        """result 텍스트를 나온 순서대로 보고서로 쓰고, 없으면 마지막 응답 텍스트를 쓴다.
+        JSON이 아닌 출력과 넣지 못한 추가 지시는 빠짐없이 덧붙인다."""
+        bodies = [result.get("result") for result in self.results]
+        bodies = [body if body.endswith("\n") else body + "\n" for body in bodies if isinstance(body, str) and body.strip()]
+        body = "\n---\n\n".join(bodies) or self.last_text
         raw = "".join(self.raw)
-        if not body:
-            return raw
-        text = body if body.endswith("\n") else body + "\n"
+        text = ""
+        if body:
+            text = body if body.endswith("\n") else body + "\n"
         if raw:
-            text += "\n---\nJSON이 아닌 출력 원문:\n\n" + raw
+            text = text + "\n---\nJSON이 아닌 출력 원문:\n\n" + raw if text else raw
+        if self.undelivered:
+            text += "\n---\n전달하지 못한 추가 지시:\n\n" + "\n\n".join(self.undelivered) + "\n"
         return text
-
-
-class Stopped(Exception):
-    def __init__(self, signum):
-        Exception.__init__(self, signum)
-        self.signum = signum
 
 
 def stop_child(child):
@@ -242,45 +305,176 @@ def make_emitter(stream):
 def record(trace, progress, raw):
     trace.write(raw)
     trace.flush()
-    progress.feed(raw.decode("utf-8", "replace"))
+    return progress.feed(raw.decode("utf-8", "replace"))
+
+
+def user_message(text, message_id):
+    return {"type": "user", "uuid": message_id, "message": {"role": "user", "content": text}}
+
+
+class Channel:
+    """claude의 stdin. 이미 끝난 claude에 쓰면 닫힌 것으로 치고 False를 돌려준다."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.open = True
+
+    def send(self, event):
+        if not self.open:
+            return False
+        try:
+            self.stream.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
+            self.stream.flush()
+            return True
+        except OSError:
+            self.close()
+            return False
+
+    def close(self):
+        if self.open:
+            self.open = False
+            try:
+                self.stream.close()
+            except OSError:
+                pass
+
+
+class Inbox:
+    """worker send가 추가 지시 파일을 옮겨 넣는 폴더. send는 폴더가 없으면 실패한다.
+    봉인(seal)은 폴더를 다른 이름으로 바꿔 새 지시를 막고 이미 들어온 지시를 꺼낸다.
+    이름 바꾸기와 send의 옮기기가 모두 원자적이라, 성공한 send의 지시는 꺼내지거나 send가 실패한다."""
+
+    def __init__(self, path):
+        self.path = path
+        self.sealed = path + ".sealed"
+
+    @staticmethod
+    def drain(folder):
+        texts = []
+        try:
+            names = sorted(os.listdir(folder))
+        except FileNotFoundError:
+            return texts
+        for name in names:
+            path = os.path.join(folder, name)
+            with open(path, encoding="utf-8", errors="replace") as file:
+                texts.append(file.read())
+            os.remove(path)
+        return texts
+
+    def take(self):
+        return self.drain(self.path)
+
+    def seal(self):
+        try:
+            os.rename(self.path, self.sealed)
+        except FileNotFoundError:
+            pass  # 이미 봉인됐다. 봉인과 겹쳐 들어온 지시가 남아 있을 수 있어 아래에서 마저 꺼낸다.
+        return self.drain(self.sealed)
+
+    def reopen(self):
+        os.rename(self.sealed, self.path)
+
+    def remove(self):
+        try:
+            os.rmdir(self.sealed)
+        except OSError:
+            pass
 
 
 def run(opts):
     emit = make_emitter(sys.stdout)
     emit("▶ 시작 model={} mode={} session={}".format(opts.model, opts.label, opts.session[:8]))
-    holder = {"child": None, "pending": None, "stopping": False}
-
-    def on_signal(signum, frame):
-        if holder["stopping"]:
-            return
-        if holder["child"] is None:
-            holder["pending"] = signum
-            return
-        holder["stopping"] = True
-        stop_child(holder["child"])
-        raise Stopped(signum)
-
+    # bash의 here-string이 끝에 붙인 줄바꿈 하나만 뗀다.
+    prompt = sys.stdin.buffer.read().decode("utf-8", "replace")
+    prompt = prompt[:-1] if prompt.endswith("\n") else prompt
+    # 신호는 표시만 하고 아래 루프가 처리한다. 루프가 select로 짧게 깨어나므로 곧 반영된다.
+    signals = []
     for signum in STOP_SIGNALS:
-        signal.signal(signum, on_signal)
-    progress = Progress(opts.cwd, emit)
+        signal.signal(signum, lambda signum, frame: signals.append(signum))
+    prompt_uuid = str(uuid.uuid4())
+    progress = Progress(opts.cwd, emit, prompt_uuid)
+    inbox = Inbox(opts.inbox)
     with open(opts.trace, "wb") as trace:
-        try:
-            child = subprocess.Popen(opts.command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            holder["child"] = child
-            if holder["pending"] is not None:
-                on_signal(holder["pending"], None)
-            for raw in iter(child.stdout.readline, b""):
-                record(trace, progress, raw)
-            code = child.wait()
-            holder["stopping"] = True
-            code = 128 - code if code < 0 else code
-        except Stopped as stopped:
-            code = 128 + stopped.signum
-            # claude는 이미 끝났으므로, 끝나며 남긴 출력(오류 원문 등)을 EOF까지 마저 읽는다.
-            for raw in child.stdout.read().splitlines(True):
-                record(trace, progress, raw)
-        # 이제부터 오는 신호는 무시해, 보고서를 쓰다 말고 끊기지 않게 한다.
-        holder["stopping"] = True
+        child = subprocess.Popen(
+            opts.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        channel = Channel(child.stdin)
+        channel.send(user_message(prompt, prompt_uuid))
+        stopped_by = None
+        interrupted_at = None
+
+        def deliver(texts):
+            for text in texts:
+                message_id = str(uuid.uuid4())
+                if channel.send(user_message(text, message_id)):
+                    progress.awaiting[message_id] = text
+                else:
+                    progress.lost([text])
+
+        def stop_requested():
+            return interrupted_at is not None or os.path.exists(opts.stop_file)
+
+        def on_result():
+            # claude는 턴이 끝나도 stdin이 닫힐 때까지 다음 메시지를 기다린다.
+            # inbox를 봉인한 뒤 남은 지시가 있으면 새 턴으로 넣고, 없으면 stdin을 닫아 끝낸다.
+            # 이미 stdin에 쓴 메시지는 닫은 뒤에도 처리되므로, EOF까지 읽으며 result를 더 받는다.
+            if not channel.open:
+                return
+            if stop_requested():
+                progress.lost(inbox.seal())
+                channel.close()
+                return
+            texts = inbox.seal()
+            if texts:
+                deliver(texts)
+                # 전달하다 claude가 끝난 것을 알았으면 다시 열지 않는다. 열어 두면 이 뒤의 send가 받은 것처럼 성공한다.
+                if channel.open:
+                    inbox.reopen()
+            else:
+                channel.close()
+
+        fd = child.stdout.fileno()
+        pending = b""
+        while True:
+            if signals and stopped_by is None:
+                stopped_by = signals[0]
+                progress.lost(inbox.seal())
+                channel.close()
+                stop_child(child)  # 끝나며 남긴 출력(오류 원문 등)은 아래에서 EOF까지 마저 읽는다.
+            if channel.open:
+                if interrupted_at is None and os.path.exists(opts.stop_file):
+                    # worker stop: 새 지시를 막고 정식 중단을 요청한다. 턴이 끝나면 on_result가 stdin을 닫는다.
+                    progress.lost(inbox.seal())
+                    progress.stopping = True
+                    interrupted_at = time.monotonic()
+                    channel.send({"type": "control_request", "request_id": str(uuid.uuid4()),
+                                  "request": {"subtype": "interrupt"}})
+                elif interrupted_at is not None:
+                    if time.monotonic() - interrupted_at > INTERRUPT_GRACE:
+                        channel.close()
+                else:
+                    deliver(inbox.take())
+            if not select.select([fd], [], [], 0.2)[0]:
+                continue
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            pending += chunk
+            while b"\n" in pending:
+                line, pending = pending.split(b"\n", 1)
+                if record(trace, progress, line + b"\n") == "result":
+                    on_result()
+        if pending:
+            record(trace, progress, pending)
+        code = child.wait()
+        code = 128 + stopped_by if stopped_by is not None else (128 - code if code < 0 else code)
+        # claude가 스스로 끝났으면 아직 열린 inbox를 봉인해, 이 뒤의 send가 성공한 채 버려지지 않게 한다.
+        channel.close()
+        progress.lost(inbox.seal())
+        # stdin에는 썼지만 claude가 읽기 전에 끝난 지시도 전달되지 않은 것으로 남긴다.
+        progress.lost(list(progress.awaiting.values()))
+        inbox.remove()
     with open(opts.report, "w", encoding="utf-8") as report:
         report.write(progress.report())
     notice = progress.limit_notice(code)
@@ -301,6 +495,7 @@ class Renderer:
         self.tools = {}
         self.cwd = ""
         self.peak = 0
+        self.limits = RateLimits()
 
     def paint(self, code, text):
         return "\x1b[{}m{}\x1b[0m".format(code, text) if self.color else text
@@ -321,6 +516,7 @@ class Renderer:
         prefix = self.paint("35", "┆ ") if sub else ""
         kind = event.get("type")
         self.peak = max(self.peak, context_tokens(event))
+        self.limits.feed(event)
         if kind == "system" and event.get("subtype") == "init":
             self.cwd = event.get("cwd") or ""
             self.write("", "== 세션 {} model={} cwd={}".format(
@@ -333,7 +529,8 @@ class Renderer:
                 self.render_user(prefix, block)
         elif kind == "result":
             state = "실패" if event.get("is_error") else "완료"
-            self.write("", "== {} {} {}".format(state, event.get("subtype", "?"), result_summary(event, self.peak)),
+            summary = result_summary(event, self.peak, self.limits.summary())
+            self.write("", "== {} {} {}".format(state, event.get("subtype", "?"), summary),
                        "1;31" if event.get("is_error") else "1;32")
 
     def render_assistant(self, prefix, block):
@@ -430,7 +627,8 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="stream_worker.py")
     actions = parser.add_subparsers(dest="action", required=True)
     run_parser = actions.add_parser("run")
-    for option in ("--label", "--model", "--session", "--cwd", "--trace", "--report", "--limit-file"):
+    for option in ("--label", "--model", "--session", "--cwd", "--trace", "--report", "--limit-file",
+                   "--inbox", "--stop-file"):
         run_parser.add_argument(option, required=True)
     watch_parser = actions.add_parser("watch")
     watch_parser.add_argument("path")

@@ -4,9 +4,10 @@
 #   worker new    <브랜치> <브리핑파일 | ->   지금 서 있는 체크아웃의 HEAD에서 새 워크트리를 만들어 구현 워커 실행 (-: 표준입력)
 #   worker run    <이름>   <브리핑파일 | ->   워크트리 없이 현재 폴더에서 읽기 전용 워커 실행 (리뷰·분석·페르소나용)
 #   worker fix    <이름>   <지시 | 파일 | ->  같은 워커 세션에 후속 지시 (있는 파일 경로면 그 내용, -: 표준입력)
+#   worker send   <이름>   <지시 | 파일 | ->  실행 중인 워커에 추가 지시를 넣음 (인자는 fix와 같음, 실행 중이 아니면 실패)
 #   worker diff   <브랜치>                    시작 커밋 대비 변경 (커밋하지 않은 것 포함, new 워커 전용)
 #   worker status <이름>                      상태와 가장 최근 보고서 경로
-#   worker stop   <이름>                      실행 중인 워커를 끝냄 (상태는 stopped)
+#   worker stop   <이름>                      실행 중인 워커를 중단 요청으로 끝내고, 안 끝나면 TERM (상태는 stopped)
 #   worker path   <이름>                      워커 작업 경로
 #   worker rm     <이름>                      워크트리 제거(new: 브랜치·기록 유지) 또는 기록 제거(run)
 #   worker ls                                 현재 저장소·폴더의 워커 목록 (이름, 모드, 상태, 회차 수, 모델, 브리핑 첫 줄)
@@ -40,13 +41,16 @@ GIT_READ=(
 # 줄임꼴과 묶은 짧은 옵션은 패턴으로 막을 수 없다. 적지 않아도 Claude Code가 읽기만 하는 형태는 실행한다.
 # 위 명령의 --output은 파일을 쓴다. 거부가 허용보다 우선한다.
 GIT_DENY=("Bash(git diff *--output*)" "Bash(git log *--output*)" "Bash(git show *--output*)")
+# 이어 쓰지 않고 새로 띄운 구현 워커가 이전 워커의 보고서를 읽게 한다. 기록 폴더(<저장소>/<이름>) 바로 아래의 보고서만 열고,
+# 다른 파일(trace, 브리핑)과 워커 워크트리 안의 파일은 열지 않는다.
+REPORT_READ="Read(~/.orchestra/*/*/report-*.md)"
 # 워커 인증 토큰 파일은 워커가 읽지 못하게 한다. 무인 워커가 읽은 문서의 지시로 토큰을 내보내는 일을 막는다.
 TOKEN_DENY=("Read(~/.config/opus-worker/**)")
 ALLOW=(
   "Bash(./gradlew *)" "Bash(mvn *)"
   "Bash(npm ci)" "Bash(npm test)" "Bash(npm test *)" "Bash(npm run *)" "Bash(pnpm *)"
   "Bash(pytest)" "Bash(pytest *)" "Bash(python3 -m unittest *)"
-  "${GIT_READ[@]}" "Bash(git add *)" "Bash(git commit *)"
+  "${GIT_READ[@]}" "Bash(git add *)" "Bash(git commit *)" "$REPORT_READ"
 )
 # 허용 범위에 들어가지만 막을 명령. 파일을 쓰는 git 옵션과 밖으로 내보내는 명령이다.
 DENY=(
@@ -61,7 +65,7 @@ READ_ALLOW=("Read" "Grep" "Glob" "${GIT_READ[@]}")
 # 그대로 통과하지 않도록, 사용자 설정이 막던 명령을 여기서 거부한다. 거부는 어느 출처의 허용보다 우선한다.
 READ_DENY=("${GIT_DENY[@]}" "${TOKEN_DENY[@]}" "Bash(git push)" "Bash(git push *)" "Bash(git reset --hard *)" "Read(**/.env)")
 
-usage() { echo "사용법: worker new|run|fix|diff|status|stop|path|rm|watch|open <이름> [...] 또는 worker ls" >&2; exit 1; }
+usage() { echo "사용법: worker new|run|fix|send|diff|status|stop|path|rm|watch|open <이름> [...] 또는 worker ls" >&2; exit 1; }
 cmd="${1:-}"; name="${2:-}"
 [[ -n "$cmd" && ( -n "$name" || "$cmd" == "ls" ) ]] || usage
 
@@ -118,6 +122,20 @@ task_state() {  # task_state <기록 폴더>
 }
 report_count() { find "$1" -maxdepth 1 -name 'report-*.md' | wc -l | tr -d ' '; }
 need_claude() { command -v claude >/dev/null 2>&1 || { echo "claude 명령을 찾을 수 없음 (PATH=$PATH)" >&2; exit 1; }; }
+# 지시를 인자 문자열, 있는 파일 경로, -(표준입력)에서 읽어 instruction에 담는다. fix와 send가 같이 쓴다.
+read_instruction() {  # read_instruction <인자>
+  # 긴 원문은 따옴표·백틱이 섞여도 셸이 건드리지 않게 heredoc(-)이나 파일로 받는다.
+  if [[ "$1" == "-" ]]; then
+    instruction="$(cat)"
+  elif [[ -f "$1" ]]; then
+    # 한 단어 지시가 같은 이름의 파일과 겹칠 수 있어, 파일로 읽었다는 것을 남긴다.
+    echo "지시를 파일에서 읽음: $1" >&2
+    instruction="$(cat "$1")"
+  else
+    instruction="$1"
+  fi
+  [[ -n "$instruction" ]] || { echo "지시가 필요함: worker $cmd <이름> \"<지시>\" | <파일> | - <<'EOF'" >&2; exit 1; }
+}
 need_worktree() {
   need_task
   [[ "$(task_mode)" == "worktree" ]] || { echo "'$name'은 읽기 전용(run) 워커라 워크트리가 없음" >&2; exit 1; }
@@ -129,11 +147,15 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
   local model; model="$(cat "$dir/model" 2>/dev/null || echo opus)"
   local round="${report##*/report-}"; round="${round%.md}"
   # stream_worker.py가 claude를 자식으로 띄워, 원본 스트림은 trace에 남기고 표준출력에는 진행 한 줄씩만 낸다.
+  # 프롬프트는 argv가 아니라 stdin의 stream-json 메시지로 넣는다. 실행 중 worker send의 지시도 같은 stdin으로 들어간다.
   local runner=(python3 "$stream" run --label "$cmd" --model "$model" --session "$(cat "$dir/session")"
-    --cwd "$workdir" --trace "$dir/trace-$round.jsonl" --report "$report" --limit-file "$dir/limit" --)
-  local output=(--output-format stream-json --verbose --forward-subagent-text)
+    --cwd "$workdir" --trace "$dir/trace-$round.jsonl" --report "$report" --limit-file "$dir/limit"
+    --inbox "$dir/inbox" --stop-file "$dir/stop-requested" --)
+  local io=(--input-format stream-json --replay-user-messages --output-format stream-json --verbose --forward-subagent-text)
   # 앞 회차가 강제 종료됐거나 worker stop 직전에 스스로 끝나 남았을 수 있는 표식을 지운다.
   rm -f "$dir/stop-requested" "$dir/limit"
+  rm -rf "$dir/inbox" "$dir/inbox.sealed"
+  mkdir "$dir/inbox"
   echo "running" > "$dir/status"
   echo $$ > "$dir/pid"
   # 보고서는 끝날 때 채워진다. 실행 중에도 회차 계산(report_count)과 status가 이 회차를 보도록 먼저 만든다.
@@ -143,7 +165,7 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
     # Edit·Write 도구가 없어 서브에이전트도 파일을 고치지 못한다. Agent는 워커가 관점을 나눠 살피는 데 쓴다.
     # 사용자 설정(전역 지침·훅·플러그인)도 싣지 않는다. 그 설정이 하던 거부는 READ_DENY가 맡는다.
     (
-      cd "$workdir" && exec "${runner[@]}" claude -p "$prompt" "$@" "${output[@]}" \
+      cd "$workdir" && exec "${runner[@]}" claude -p "$@" "${io[@]}" \
         --model "$model" \
         --strict-mcp-config \
         --setting-sources project,local \
@@ -151,20 +173,20 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
         --permission-prompts none \
         --append-system-prompt "$(cat "$run_rules")" \
         --allowedTools "${READ_ALLOW[@]}" \
-        --disallowedTools "${READ_DENY[@]}"
+        --disallowedTools "${READ_DENY[@]}" <<< "$prompt"
     ) &
   else
     # 구현 워커는 워커 안 리뷰어와 가드 훅을 쓰므로 사용자 설정을 그대로 싣는다.
     # 시스템 프롬프트를 회차마다 같게 두어 세션을 이어 쓸 때 캐시가 깨지지 않게 한다. 기준 커밋은 첫 프롬프트에 넣는다.
     (
-      cd "$workdir" && exec "${runner[@]}" claude -p "$prompt" "$@" "${output[@]}" \
+      cd "$workdir" && exec "${runner[@]}" claude -p "$@" "${io[@]}" \
         --model "$model" \
         --strict-mcp-config \
         --permission-mode acceptEdits \
         --permission-prompts none \
         --append-system-prompt "$(cat "$rules")" \
         --allowedTools "${ALLOW[@]}" \
-        --disallowedTools "${DENY[@]}"
+        --disallowedTools "${DENY[@]}" <<< "$prompt"
     ) &
   fi
   child=$!
@@ -189,6 +211,7 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
     echo "failed($code)" > "$dir/status"
   fi
   rm -f "$dir/stop-requested" "$dir/limit"
+  rm -rf "$dir/inbox" "$dir/inbox.sealed"
   # 워커 출력 원문은 trace와 보고서 파일에 남기고, 오케스트레이터에게는 진행 요약 뒤에 세 줄을 돌려준다.
   echo "status: $(cat "$dir/status")"
   if [[ "$mode" == "run" ]]; then echo "cwd: $workdir"; else echo "worktree: $workdir"; fi
@@ -241,6 +264,11 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     ;;
   fix)
     need_task
+    # 실행 중인 세션을 --resume으로 또 띄우면 같은 세션이 둘이 된다. 실행 중 추가 지시는 send가 맡는다.
+    if [[ "$(task_state "$dir")" == "running" ]]; then
+      echo "'$name' 워커가 아직 실행 중임. 실행 중 추가 지시는: worker send $name -" >&2
+      exit 1
+    fi
     mode="$(task_mode)"
     if [[ "$mode" == "run" ]]; then
       workdir="$(cat "$dir/cwd")"
@@ -250,18 +278,26 @@ $brief" "$dir/report-0.md" --session-id "$sid"
       workdir="$wt"
     fi
     need_claude
-    # 긴 원문은 따옴표·백틱이 섞여도 셸이 건드리지 않게 heredoc(-)이나 파일로 받는다.
-    if [[ "${3:-}" == "-" ]]; then
-      instruction="$(cat)"
-    elif [[ -f "${3:-}" ]]; then
-      # 한 단어 지시가 같은 이름의 파일과 겹칠 수 있어, 파일로 읽었다는 것을 남긴다.
-      echo "지시를 파일에서 읽음: $3" >&2
-      instruction="$(cat "$3")"
-    else
-      instruction="${3:-}"
-    fi
-    [[ -n "$instruction" ]] || { echo "수정 지시가 필요함: worker fix <이름> \"<지시>\" | <파일> | - <<'EOF'" >&2; exit 1; }
+    read_instruction "${3:-}"
     run_worker "$mode" "$workdir" "$instruction" "$dir/report-$(report_count "$dir").md" --resume "$(cat "$dir/session")"
+    ;;
+  send)
+    need_task
+    state="$(task_state "$dir")"
+    resume_hint="같은 세션에 이어서 맡기려면: worker fix $name -"
+    [[ "$state" == "running" ]] || { echo "'$name' 워커는 실행 중이 아님 (status: $state). $resume_hint" >&2; exit 1; }
+    [[ ! -f "$dir/stop-requested" ]] || { echo "'$name' 워커는 끊는 중임. 끝난 뒤 $resume_hint" >&2; exit 1; }
+    read_instruction "${3:-}"
+    # 기록 폴더 안에 다 쓴 뒤 inbox로 옮긴다. 옮기기는 원자적이라 워커는 반쯤 쓴 지시를 읽지 않는다.
+    # 턴을 끝낸 워커는 inbox를 치우므로, 옮기기가 실패하면 지시가 버려지지 않고 이 명령이 실패한다.
+    pending="$(mktemp "$dir/send.XXXXXX")"
+    printf '%s' "$instruction" > "$pending"
+    if ! mv "$pending" "$dir/inbox/$(python3 -c 'import time; print(time.time_ns())')-$$" 2>/dev/null; then
+      rm -f "$pending"
+      echo "'$name' 워커가 턴을 넘기는 중이라 지시를 넣지 못함. 다시 send하거나, 끝났으면 $resume_hint" >&2
+      exit 1
+    fi
+    echo "sent: 워커가 다음 도구 호출 사이나 턴이 끝날 때 읽는다. 진행 줄의 '✉ 추가 지시 전달'과 보고서로 반영을 확인한다."
     ;;
   diff)
     need_worktree
@@ -282,15 +318,22 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     state="$(task_state "$dir")"
     [[ "$state" == "running" ]] || { echo "'$name' 워커는 실행 중이 아님 (status: $state)" >&2; exit 1; }
     pid="$(cat "$dir/pid")"
-    # status는 run_worker만 쓴다. 표식을 남기고 TERM을 보내면, 끝나는 run_worker가 failed(143) 대신 stopped로 적는다.
+    # status는 run_worker만 쓴다. 표식을 남기면 끝나는 run_worker가 종료 코드와 상관없이 stopped로 적는다.
+    # stream_worker.py가 표식을 보고 claude에 중단을 요청한다. 10초 안에 안 끝나면 TERM으로 끝낸다.
     : > "$dir/stop-requested"
-    kill -TERM "$pid" 2>/dev/null || true
-    for ((i = 0; i < 150; i++)); do
+    for ((i = 0; i < 50; i++)); do
       alive "$pid" || break
       sleep 0.2
     done
     if alive "$pid"; then
-      echo "'$name' 워커가 30초 안에 끝나지 않음 (pid $pid)" >&2
+      kill -TERM "$pid" 2>/dev/null || true
+      for ((i = 0; i < 150; i++)); do
+        alive "$pid" || break
+        sleep 0.2
+      done
+    fi
+    if alive "$pid"; then
+      echo "'$name' 워커가 40초 안에 끝나지 않음 (pid $pid)" >&2
       exit 1
     fi
     echo "status: $(task_state "$dir")"

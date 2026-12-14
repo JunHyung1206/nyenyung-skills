@@ -11,12 +11,20 @@ import unittest
 
 WORKER = Path(__file__).resolve().parent / "worker"
 HARNESS = WORKER.parents[4]
+REPORT_READ = "Read(~/.orchestra/*/*/report-*.md)"
 
 # claude 대신 실행된다. 받은 인자를 기록하고, 워커처럼 커밋 하나와 커밋하지 않은 변경을 남긴다.
+# 진짜 claude처럼 stdin의 stream-json 메시지를 받을 때마다 턴을 돌고, result를 낸 뒤에는 stdin이 닫힐 때까지 기다린다.
+# 받은 메시지는 STUB_INPUTS에 기록한다. 턴 실행 중 받은 user 메시지는 현재 턴에 흡수하고(result는 하나),
+# 턴이 끝난 뒤 받은 메시지는 새 턴으로 돈다. interrupt 요청에는 error_during_execution result를 내고 EOF에서 exit 1로 끝난다.
+# STUB_IGNORE_INTERRUPT=1이면 interrupt를 무시한다. result를 내지 않는 턴은 진짜 claude가 비정상 종료한 경우라 바로 끝난다.
 # STUB_STREAM이 있으면 실측한 stream-json 형식의 이벤트를 낸다(full: result까지, noresult: result 없이).
 # STUB_USAGE=1이면 메인·서브에이전트 assistant 이벤트에 usage를 싣고, STUB_ERROR_RESULT는 그 문구로 실패한 result를 낸다.
+# STUB_LATE=1이면 턴 실행 중 받은 user 메시지를 흡수하지 않고, 턴이 끝난 뒤 새 턴으로 돈다(턴이 끝나는 순간 들어온 경우).
+# STUB_SEND_AT_END(JSON 명령)가 있으면 첫 턴의 result를 내기 직전에 그 명령(worker send)을 실행하고 결과를 STUB_SEND_RESULT에 남긴다.
+# STUB_RATE=1이면 첫 턴에 5시간 한도 사용률이 17%에서 18%로 바뀌는 rate_limit_event를 낸다.
 STUB = """#!/usr/bin/env python3
-import json, os, subprocess, sys, time
+import json, os, queue, subprocess, sys, threading, time
 calls = os.environ["STUB_CALLS"]
 with open(calls, "a", encoding="utf-8") as file:
     file.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid(),
@@ -26,64 +34,150 @@ if os.environ.get("STUB_TRAP") == "1":
     def on_term(signum, frame):
         sys.stderr.write("종료 직전 오류\\n")
         sys.stderr.flush()
-        sys.exit(1)
+        os._exit(1)
     signal.signal(signal.SIGTERM, on_term)
+if "--input-format" not in sys.argv:
+    sys.exit(0)  # worker open이 여는 대화형 claude다.
 stream = os.environ.get("STUB_STREAM")
+replay = "--replay-user-messages" in sys.argv
+received = queue.Queue()
+def read_stdin():
+    for line in sys.stdin.buffer:
+        event = json.loads(line)
+        with open(os.environ["STUB_INPUTS"], "a", encoding="utf-8") as file:
+            file.write(json.dumps({"pid": os.getpid(), "event": event}, ensure_ascii=False) + "\\n")
+        received.put(event)
+    received.put(None)
+threading.Thread(target=read_stdin, daemon=True).start()
 def emit(event):
     print(json.dumps(event, ensure_ascii=False), flush=True)
+def finish(code):
+    # stdin을 읽는 스레드가 남아 있으면 인터프리터 종료가 abort로 끝날 수 있어 바로 끝낸다.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
 def message(parent, *content):
     return {"parent_tool_use_id": parent, "message": {"content": list(content)}}
-if stream:
-    cwd = os.getcwd()
-    emit({"type": "system", "subtype": "init", "model": "claude-opus-5-5", "session_id": "s-1", "cwd": cwd,
-          "tools": [], "mcp_servers": []})
-    emit({"type": "assistant", **message(None, {"type": "thinking", "thinking": "비밀 사고 내용"},
-          {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": cwd + "/app.txt"}})})
-    emit({"type": "user", **message(None, {"type": "tool_result", "tool_use_id": "t1", "is_error": False,
-          "content": "파일 본문 비밀"})})
-    emit({"type": "assistant", **message(None, {"type": "tool_use", "id": "t2", "name": "Agent",
-          "input": {"subagent_type": "Explore", "description": "코드 찾기", "prompt": "찾아라"}})})
-    emit({"type": "assistant", **message("t2", {"type": "tool_use", "id": "t3", "name": "Bash",
-          "input": {"command": "git push origin main"}})})
-    emit({"type": "user", **message("t2", {"type": "tool_result", "tool_use_id": "t3", "is_error": True,
-          "content": [{"type": "text", "text": "Permission to use Bash has been denied."}]})})
-    if os.environ.get("STUB_USAGE") == "1":
-        def usage(parent, fresh, created, read):
-            event = {"type": "assistant", **message(parent, {"type": "text", "text": "중간 응답"})}
-            event["message"]["usage"] = {"input_tokens": fresh, "cache_creation_input_tokens": created,
-                                         "cache_read_input_tokens": read, "output_tokens": 500}
-            emit(event)
-        # 최대값이 마지막 메인 이벤트가 아니어야 마지막 값으로 덮어쓰는 결함을 잡는다.
-        usage(None, 2000, 18000, 100000)
-        usage("t2", 5000, 45000, 250000)
-        usage(None, 100, 9900, 40000)
-    emit({"type": "assistant", **message(None, {"type": "text", "text": "마지막 응답"})})
-else:
-    print("워커 보고", flush=True)
-if os.environ.get("STUB_STDERR"):
-    sys.stderr.write(os.environ["STUB_STDERR"] + "\\n")
-    sys.stderr.flush()
-while os.environ.get("STUB_WAIT_FILE") and not os.path.exists(os.environ["STUB_WAIT_FILE"]):
-    time.sleep(0.05)
-if os.environ.get("STUB_HANG") == "1":
-    time.sleep(60)
-if stream == "full":
-    emit({"type": "result", "subtype": "success", "is_error": False, "result": "최종 보고서\\n둘째 줄",
-          "num_turns": 7, "duration_ms": 125000, "total_cost_usd": 1.234,
-          "usage": {"input_tokens": 10, "cache_creation_input_tokens": 12000, "cache_read_input_tokens": 340000,
-                    "output_tokens": 8100},
-          "permission_denials": [{"tool_name": "Bash"}]})
-if os.environ.get("STUB_ERROR_RESULT"):
-    emit({"type": "result", "subtype": "success", "is_error": True, "result": os.environ["STUB_ERROR_RESULT"],
-          "num_turns": 1, "duration_ms": 900, "total_cost_usd": 0, "usage": {}})
-if os.environ.get("STUB_EDIT") == "1":
-    with open("app.txt", "a", encoding="utf-8") as file:
-        file.write("committed\\n")
-    subprocess.run(["git", "commit", "-qam", "work"], check=True)
-    with open("app.txt", "a", encoding="utf-8") as file:
-        file.write("uncommitted\\n")
-    open("new.txt", "w").close()
-sys.exit(int(os.environ.get("STUB_EXIT", "0")))
+def echo(event):
+    if replay:
+        emit({"type": "user", "isReplay": True, "uuid": event.get("uuid"), "message": event["message"]})
+def rate(five):
+    emit({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "rateLimitType": "five_hour",
+          "unifiedWindows": {"five_hour": {"utilization": five}, "seven_day": {"utilization": 0.13}}}})
+def is_interrupt(event):
+    return event.get("type") == "control_request" and event["request"].get("subtype") == "interrupt"
+closed = []
+backlog = []
+def turn(first, number):
+    if stream and number == 1:
+        emit({"type": "system", "subtype": "init", "model": "claude-opus-5-5", "session_id": "s-1", "cwd": os.getcwd(),
+              "tools": [], "mcp_servers": []})
+    echo(first)
+    absorbed = []
+    if stream:
+        if os.environ.get("STUB_RATE") == "1" and number == 1:
+            rate(0.17)
+        cwd = os.getcwd()
+        emit({"type": "assistant", **message(None, {"type": "thinking", "thinking": "비밀 사고 내용"},
+              {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": cwd + "/app.txt"}})})
+        emit({"type": "user", **message(None, {"type": "tool_result", "tool_use_id": "t1", "is_error": False,
+              "content": "파일 본문 비밀"})})
+        emit({"type": "assistant", **message(None, {"type": "tool_use", "id": "t2", "name": "Agent",
+              "input": {"subagent_type": "Explore", "description": "코드 찾기", "prompt": "찾아라"}})})
+        emit({"type": "assistant", **message("t2", {"type": "tool_use", "id": "t3", "name": "Bash",
+              "input": {"command": "git push origin main"}})})
+        emit({"type": "user", **message("t2", {"type": "tool_result", "tool_use_id": "t3", "is_error": True,
+              "content": [{"type": "text", "text": "Permission to use Bash has been denied."}]})})
+        if os.environ.get("STUB_USAGE") == "1":
+            def usage(parent, fresh, created, read):
+                event = {"type": "assistant", **message(parent, {"type": "text", "text": "중간 응답"})}
+                event["message"]["usage"] = {"input_tokens": fresh, "cache_creation_input_tokens": created,
+                                             "cache_read_input_tokens": read, "output_tokens": 500}
+                emit(event)
+            # 최대값이 마지막 메인 이벤트가 아니어야 마지막 값으로 덮어쓰는 결함을 잡는다.
+            usage(None, 2000, 18000, 100000)
+            usage("t2", 5000, 45000, 250000)
+            usage(None, 100, 9900, 40000)
+        emit({"type": "assistant", **message(None, {"type": "text", "text": "마지막 응답"})})
+    else:
+        print("워커 보고", flush=True)
+    if os.environ.get("STUB_STDERR"):
+        sys.stderr.write(os.environ["STUB_STDERR"] + "\\n")
+        sys.stderr.flush()
+    # 도구를 실행하는 동안처럼 기다린다. 이 사이에 들어온 지시는 이 턴에 흡수하고, interrupt는 턴을 끊는다.
+    wait_file = os.environ.get("STUB_WAIT_FILE")
+    deadline = time.monotonic() + (60 if os.environ.get("STUB_HANG") == "1" else 0)
+    while (wait_file and not os.path.exists(wait_file)) or time.monotonic() < deadline:
+        if closed:
+            time.sleep(0.05)
+            continue
+        try:
+            event = received.get(timeout=0.05)
+        except queue.Empty:
+            continue
+        if event is None:
+            closed.append(True)
+        elif event.get("type") == "user" and os.environ.get("STUB_LATE") == "1":
+            backlog.append(event)
+        elif event.get("type") == "user":
+            echo(event)
+            absorbed.append(event["message"]["content"])
+        elif is_interrupt(event) and os.environ.get("STUB_IGNORE_INTERRUPT") != "1":
+            emit({"type": "control_response", "response": {"subtype": "success", "request_id": event["request_id"]}})
+            # 진짜 claude가 끊긴 도구에 남기는 결과 문구(실측)다. 권한 문제가 아닌데 permission이라는 말이 들어 있다.
+            emit({"type": "user", "message": {"role": "user", "content": [{
+                "type": "tool_result", "tool_use_id": "toolu_interrupted", "is_error": True,
+                "content": "The user doesn't want to proceed with this tool use. Correction to the text above: "
+                           "this call was stopped while running, not refused before it ran. No permission prompt was involved.",
+            }]}})
+            emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "num_turns": 1,
+                  "duration_ms": 900, "total_cost_usd": 0.5, "usage": {}})
+            return "interrupted"
+    if os.environ.get("STUB_RATE") == "1" and number == 1:
+        rate(0.18)
+    if os.environ.get("STUB_SEND_AT_END") and number == 1:
+        sent = subprocess.run(json.loads(os.environ["STUB_SEND_AT_END"]), capture_output=True, text=True)
+        with open(os.environ["STUB_SEND_RESULT"], "w", encoding="utf-8") as file:
+            json.dump({"code": sent.returncode, "stderr": sent.stderr}, file)
+    has_result = stream == "full" or bool(os.environ.get("STUB_ERROR_RESULT"))
+    if stream == "full":
+        text = "최종 보고서\\n둘째 줄" if number == 1 else "추가 회차 {}: {}".format(number, first["message"]["content"])
+        text += "".join("\\n반영: " + item for item in absorbed)
+        emit({"type": "result", "subtype": "success", "is_error": False, "result": text,
+              "num_turns": 7, "duration_ms": 125000, "total_cost_usd": 1.234 * number,
+              "usage": {"input_tokens": 10, "cache_creation_input_tokens": 12000, "cache_read_input_tokens": 340000,
+                        "output_tokens": 8100},
+              "permission_denials": [{"tool_name": "Bash"}]})
+    if os.environ.get("STUB_ERROR_RESULT"):
+        emit({"type": "result", "subtype": "success", "is_error": True, "result": os.environ["STUB_ERROR_RESULT"],
+              "num_turns": 1, "duration_ms": 900, "total_cost_usd": 0, "usage": {}})
+    if os.environ.get("STUB_EDIT") == "1" and number == 1:
+        with open("app.txt", "a", encoding="utf-8") as file:
+            file.write("committed\\n")
+        subprocess.run(["git", "commit", "-qam", "work"], check=True)
+        with open("app.txt", "a", encoding="utf-8") as file:
+            file.write("uncommitted\\n")
+        open("new.txt", "w").close()
+    if not has_result:
+        finish(int(os.environ.get("STUB_EXIT", "0")))
+    return "done"
+number = 0
+interrupted = False
+while True:
+    if backlog:
+        event = backlog.pop(0)
+    elif closed:
+        break
+    else:
+        event = received.get()
+        if event is None:
+            break
+    if event.get("type") == "user":
+        number += 1
+        interrupted = turn(event, number) == "interrupted" or interrupted
+    elif is_interrupt(event):
+        emit({"type": "control_response", "response": {"subtype": "success", "request_id": event["request_id"]}})
+finish(1 if interrupted else int(os.environ.get("STUB_EXIT", "0")))
 """
 
 
@@ -101,11 +195,13 @@ class WorkerTests(unittest.TestCase):
         stub.write_text(STUB, encoding="utf-8")
         stub.chmod(0o755)
         self.calls = self.root / "calls.jsonl"
+        self.inputs = self.root / "inputs.jsonl"
         self.environment = {
             **os.environ,
             "HOME": str(self.home),
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "STUB_CALLS": str(self.calls),
+            "STUB_INPUTS": str(self.inputs),
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
@@ -131,6 +227,26 @@ class WorkerTests(unittest.TestCase):
 
     def last_call(self):
         return json.loads(self.calls.read_text(encoding="utf-8").splitlines()[-1])
+
+    def received(self, pid=None):
+        """claude(스텁)가 stdin으로 받은 이벤트. pid를 주지 않으면 마지막으로 띄운 claude의 것이다."""
+        pid = pid or self.last_call()["pid"]
+        if not self.inputs.exists():
+            return []
+        records = [json.loads(line) for line in self.inputs.read_text(encoding="utf-8").splitlines()]
+        return [record["event"] for record in records if record["pid"] == pid]
+
+    def prompts(self, pid=None):
+        """claude가 stdin으로 받은 user 메시지 본문."""
+        return [event["message"]["content"] for event in self.received(pid) if event["type"] == "user"]
+
+    def assert_prompt(self, expected):
+        """마지막 claude가 첫 stdin 메시지로 이 프롬프트를 받았고, argv로는 받지 않았다."""
+        call = self.last_call()
+        self.assertEqual(self.prompts()[0], expected)
+        self.assertNotIn(expected, call["args"])
+        self.assertEqual(call["args"][0], "-p")
+        self.assertEqual(call["args"][call["args"].index("--input-format") + 1], "stream-json")
 
     def start(self, *args, stdin, cwd=None, **environment):
         """worker를 백그라운드로 띄우고 claude가 실행될 때까지 기다린다."""
@@ -187,7 +303,7 @@ class WorkerTests(unittest.TestCase):
         # 리뷰어가 기준 커밋부터의 변경을 보도록 첫 프롬프트 앞에 기준 커밋을 알려 준다.
         base = (self.task / "base").read_text().strip()
         self.assertEqual(base, self.git("rev-parse", "main").strip())
-        self.assertEqual(args[:2], ["-p", f"이 작업의 기준 커밋은 {base}이다.\n\n목표: 로그인"])
+        self.assert_prompt(f"이 작업의 기준 커밋은 {base}이다.\n\n목표: 로그인")
         self.assertEqual((self.task / "brief.md").read_text(encoding="utf-8"), "목표: 로그인\n")
         self.assertEqual(args[args.index("--model") + 1], "opus")
         self.assertEqual(args[args.index("--permission-prompts") + 1], "none")
@@ -285,9 +401,15 @@ class WorkerTests(unittest.TestCase):
         )
         claude = self.last_call()["pid"]
         self.wait_until(lambda: self.trace_has(self.task / "trace-0.jsonl", "마지막 응답"))
+        started = time.monotonic()
         stop = self.worker("stop", "feat/12-login")
         self.assertEqual(stop.returncode, 0, stop.stderr)
         self.assertEqual(stop.stdout.splitlines(), ["status: stopped"])
+        # TERM을 보내기 전에 정식 중단을 요청하고, claude가 그 요청으로 턴을 끝내면 기다리지 않고 돌아온다.
+        self.assertLess(time.monotonic() - started, 8)
+        self.assertIn("interrupt", [event.get("request", {}).get("subtype") for event in self.received(claude)])
+        self.assertTrue(self.trace_has(self.task / "trace-0.jsonl", "error_during_execution"))
+        self.assertFalse(self.trace_has(self.task / "trace-0.jsonl", "종료 직전 오류"))
         # stop이 돌아왔을 때는 claude까지 끝나 있다.
         with self.assertRaises(ProcessLookupError):
             os.kill(claude, 0)
@@ -295,11 +417,175 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(output.splitlines()[-3:], [
             "status: stopped", f"worktree: {self.task / 'wt'}", f"report: {self.task / 'report-0.md'}",
         ])
+        # 중단으로 끊긴 도구는 권한 거부가 아니라 중단으로 보인다.
+        self.assertIn("  ✗ 중단: ?", output.splitlines())
+        self.assertNotIn("  ✗ 권한 거부: ?", output.splitlines())
         self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: stopped")
         self.assertIn("feat/12-login\tnew\tstopped\t1\t", self.worker("ls").stdout)
         # 끊은 워커도 같은 세션으로 이어 쓸 수 있고, 다음 회차는 stopped로 남지 않는다.
         follow = self.worker("fix", "feat/12-login", "이어서")
         self.assertEqual(follow.stdout.splitlines()[-3], "status: finished")
+        args = self.last_call()["args"]
+        self.assertEqual(args[args.index("--resume") + 1], (self.task / "session").read_text().strip())
+
+    def test_stop_terminates_a_worker_that_ignores_the_interrupt(self):
+        process = self.start(
+            "new", "feat/12-login", "-", stdin="브리핑\n",
+            STUB_STREAM="noresult", STUB_HANG="1", STUB_TRAP="1", STUB_IGNORE_INTERRUPT="1",
+        )
+        claude = self.last_call()["pid"]
+        self.wait_until(lambda: self.trace_has(self.task / "trace-0.jsonl", "마지막 응답"))
+        stop = subprocess.Popen(
+            [WORKER, "stop", "feat/12-login"], cwd=self.repo, env=self.environment,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        self.addCleanup(lambda: stop.poll() is None and stop.kill())
+        # 끊는 동안 들어온 지시는 받지 않는다. 받은 척하고 버리지 않게 실패로 알린다.
+        self.wait_until(lambda: (self.task / "stop-requested").exists())
+        refused = self.worker("send", "feat/12-login", "더 해줘")
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("worker fix feat/12-login -", refused.stderr)
+        out, err = stop.communicate(timeout=60)
+        self.assertEqual(stop.returncode, 0, err)
+        self.assertEqual(out.splitlines(), ["status: stopped"])
+        with self.assertRaises(ProcessLookupError):
+            os.kill(claude, 0)
+        # 중단 요청을 무시한 claude는 TERM으로 끝났다.
+        self.assertTrue(self.trace_has(self.task / "trace-0.jsonl", "종료 직전 오류"))
+        self.assertNotIn("더 해줘", self.prompts(claude))
+        self.assertEqual(process.communicate(timeout=15)[0].decode().splitlines()[-3], "status: stopped")
+        self.assertEqual(self.worker("fix", "feat/12-login", "이어서").stdout.splitlines()[-3], "status: finished")
+
+    def test_an_instruction_the_worker_never_read_is_reported_as_undelivered(self):
+        # send는 성공했고 지시도 claude의 stdin까지 갔지만, claude가 읽기(replay) 전에 강제로 끝난 경우다.
+        process = self.start(
+            "new", "feat/12-login", "-", stdin="브리핑\n",
+            STUB_STREAM="noresult", STUB_HANG="1", STUB_TRAP="1", STUB_IGNORE_INTERRUPT="1", STUB_LATE="1",
+        )
+        claude = self.last_call()["pid"]
+        self.wait_until(lambda: self.trace_has(self.task / "trace-0.jsonl", "마지막 응답"))
+        self.assertEqual(self.worker("send", "feat/12-login", "읽히지 못한 지시").returncode, 0)
+        self.wait_until(lambda: "읽히지 못한 지시" in self.prompts(claude))
+        stop = self.worker("stop", "feat/12-login")
+        self.assertEqual(stop.stdout.splitlines(), ["status: stopped"], stop.stderr)
+        output = process.communicate(timeout=15)[0].decode().splitlines()
+        # 조용히 사라지지 않고 진행 줄과 보고서에 남는다. 전달됐다는 줄은 나오지 않는다.
+        self.assertIn("  ✉ 전달하지 못한 추가 지시: 읽히지 못한 지시", output)
+        self.assertNotIn("  ✉ 추가 지시 전달: 읽히지 못한 지시", output)
+        self.assertIn(
+            "전달하지 못한 추가 지시:\n\n읽히지 못한 지시\n", (self.task / "report-0.md").read_text(encoding="utf-8"),
+        )
+
+    def test_send_puts_an_instruction_into_the_running_worker(self):
+        release = self.root / "release"
+        process = self.start("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full", STUB_WAIT_FILE=str(release))
+        claude = self.last_call()["pid"]
+        trace = self.task / "trace-0.jsonl"
+        self.wait_until(lambda: self.trace_has(trace, "마지막 응답"))
+        # 긴 지시는 fix처럼 heredoc으로 넘기고, 따옴표·변수·백틱은 글자 그대로 들어간다.
+        instruction = '보고서 마지막 줄에 "SEND-OK"라고 써라 $HOME `pwd`'
+        sent = self.worker("send", "feat/12-login", "-", stdin=instruction + "\n")
+        self.assertEqual(sent.returncode, 0, sent.stderr)
+        self.wait_until(lambda: self.trace_has(trace, "SEND-OK"))
+        release.touch()
+        output = process.communicate(timeout=15)[0].decode()
+        # 같은 claude 프로세스가 첫 프롬프트에 이어 추가 지시를 받았고, 그 턴의 result에 반영됐다.
+        self.assertEqual(self.prompts(claude)[1:], [instruction])
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
+        lines = output.splitlines()
+        self.assertEqual([line for line in lines if "✉" in line], [f"  ✉ 추가 지시 전달: {instruction}"])
+        self.assertEqual(lines[-3], "status: finished")
+        self.assertEqual(
+            (self.task / "report-0.md").read_text(encoding="utf-8"), f"최종 보고서\n둘째 줄\n반영: {instruction}\n",
+        )
+        self.assertIn(f"[지시] {instruction}", self.worker("watch", "feat/12-login").stdout)
+
+    def test_fix_refuses_a_running_worker_and_points_to_send(self):
+        release = self.root / "release"
+        process = self.start("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full", STUB_WAIT_FILE=str(release))
+        self.wait_until(lambda: self.trace_has(self.task / "trace-0.jsonl", "마지막 응답"))
+        result = self.worker("fix", "feat/12-login", "더 해줘")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("worker send feat/12-login -", result.stderr)
+        # 같은 세션을 두 번째 claude로 띄우지 않았고, 돌던 회차의 기록도 그대로다.
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
+        self.assertEqual((self.task / "status").read_text(encoding="utf-8").strip(), "running")
+        release.touch()
+        self.assertEqual(process.communicate(timeout=15)[0].decode().splitlines()[-3], "status: finished")
+        self.assertEqual(sorted(path.name for path in self.task.glob("report-*.md")), ["report-0.md"])
+
+    def test_send_refuses_a_worker_that_is_not_running(self):
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full")
+        result = self.worker("send", "feat/12-login", "더 해줘")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("실행 중이 아님 (status: finished)", result.stderr)
+        self.assertIn("worker fix feat/12-login -", result.stderr)
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
+        self.assertEqual(sorted(path.name for path in self.task.iterdir() if path.name.startswith(("send", "inbox"))), [])
+
+    def test_an_instruction_arriving_as_a_turn_ends_gets_its_own_result(self):
+        # 턴이 끝나는 순간 넣은 지시는 claude가 새 턴으로 처리한다. stdin을 닫은 뒤에도 그 result까지 받아 보고서에 남긴다.
+        release = self.root / "release"
+        process = self.start(
+            "new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full", STUB_WAIT_FILE=str(release), STUB_LATE="1",
+        )
+        claude = self.last_call()["pid"]
+        self.wait_until(lambda: self.trace_has(self.task / "trace-0.jsonl", "마지막 응답"))
+        self.assertEqual(self.worker("send", "feat/12-login", "늦은 지시").returncode, 0)
+        self.wait_until(lambda: "늦은 지시" in self.prompts(claude))
+        release.touch()
+        output = process.communicate(timeout=15)[0].decode().splitlines()
+        self.assertEqual(
+            (self.task / "report-0.md").read_text(encoding="utf-8"),
+            "최종 보고서\n둘째 줄\n\n---\n\n추가 회차 2: 늦은 지시\n",
+        )
+        self.assertIn("  ✉ 추가 지시 전달: 늦은 지시", output)
+        # 요약 줄은 마지막 result 기준이고, 비용은 프로세스 누적값이다.
+        self.assertTrue(output[-4].startswith("■ 완료 success "), output[-4])
+        self.assertIn("cost=$2.47", output[-4])
+        self.assertEqual(output[-3], "status: finished")
+
+    def test_an_instruction_sent_right_before_the_result_is_delivered(self):
+        # 마지막 확인 뒤, result 직전에 들어온 지시다. 턴을 끝낼 때 inbox를 다시 봐서 새 턴으로 넣어야 사라지지 않는다.
+        sent = self.root / "sent.json"
+        result = self.worker(
+            "new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full",
+            STUB_SEND_AT_END=json.dumps([str(WORKER), "send", "feat/12-login", "끝 직전 지시"]), STUB_SEND_RESULT=str(sent),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(sent.read_text(encoding="utf-8"))["code"], 0)
+        self.assertEqual(self.prompts()[1:], ["끝 직전 지시"])
+        self.assertIn("끝 직전 지시", (self.task / "report-0.md").read_text(encoding="utf-8"))
+        self.assertEqual(result.stdout.splitlines()[-3], "status: finished")
+
+    def test_a_send_racing_the_end_of_the_worker_is_delivered_or_refused(self):
+        # send가 성공했는데 지시가 사라지는 경우는 없어야 한다. 끝나는 순간을 겨냥해 계속 보내고, 성공한 지시가 모두 전달됐는지 본다.
+        release = self.root / "release"
+        process = self.start("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full", STUB_WAIT_FILE=str(release))
+        claude = self.last_call()["pid"]
+        self.wait_until(lambda: self.trace_has(self.task / "trace-0.jsonl", "마지막 응답"))
+        accepted, refused = [], []
+        for number in range(200):
+            if number == 3:
+                release.touch()
+            text = f"지시-{number}"
+            result = self.worker("send", "feat/12-login", text)
+            if result.returncode == 0:
+                accepted.append(text)
+            else:
+                refused.append(result.stderr)
+                break
+        output = process.communicate(timeout=15)[0].decode()
+        self.assertTrue(refused, "워커가 끝난 뒤에도 send가 성공함")
+        self.assertIn("worker fix feat/12-login -", refused[0])
+        self.assertGreaterEqual(len(accepted), 3)
+        self.assertEqual(self.prompts(claude)[1:], accepted)
+        report = (self.task / "report-0.md").read_text(encoding="utf-8")
+        for text in accepted:
+            with self.subTest(text=text):
+                self.assertIn(text, report)
+        self.assertNotIn("전달하지 못한", report)
+        self.assertEqual(output.splitlines()[-3], "status: finished")
 
     def test_stop_refuses_a_worker_that_is_not_running(self):
         self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_EXIT="2")
@@ -377,8 +663,16 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines()[-4], f"■ 완료 {summary}")
         self.assertIn(f"== 완료 {summary}", self.worker("watch", "feat/12-login").stdout)
 
+    def test_the_summary_shows_the_subscription_limit_usage_of_the_round(self):
+        result = self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full", STUB_RATE="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # 회차 처음과 마지막 사용률을 보이고, 바뀌지 않은 창은 값 하나만 보인다. 이벤트가 없으면 붙이지 않는다(위 peak 테스트).
+        summary = "success turns=7 in=10 cc=12.0k cr=340.0k out=8.1k cost=$1.23 duration=2m05s denials=1 5h=17%→18% 7d=13%"
+        self.assertEqual(result.stdout.splitlines()[-4], f"■ 완료 {summary}")
+        self.assertIn(f"== 완료 {summary}", self.worker("watch", "feat/12-login").stdout)
+
     def test_unknown_name_is_reported(self):
-        for command in ("status", "diff", "rm", "fix", "stop"):
+        for command in ("status", "diff", "rm", "fix", "send", "stop"):
             with self.subTest(command=command):
                 result = self.worker(command, "feat/none", "지시")
                 self.assertEqual(result.returncode, 1)
@@ -429,7 +723,8 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue((self.task / "trace-1.jsonl").exists())
         call = self.last_call()
         args = call["args"]
-        self.assertEqual(args[:4], ["-p", "테스트 실패를 고친다", "--resume", session])
+        self.assert_prompt("테스트 실패를 고친다")
+        self.assertEqual(args[args.index("--resume") + 1], session)
         # 재개한 세션은 권한 옵션을 물려받지 않으므로 매번 다시 넘긴다.
         for command in (*self.READS, "git add calc.py", 'git commit -m "docs: --output 옵션 설명"', "python3 -m unittest -v"):
             with self.subTest(command=command):
@@ -458,7 +753,9 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         args = self.last_call()["args"]
         allowed = args[args.index("--allowedTools") + 1:args.index("--disallowedTools")]
-        self.assertEqual([rule for rule in allowed if rule.startswith("Read(")], [f"Read(/{HARNESS}/review-standards.md)"])
+        self.assertEqual(
+            [rule for rule in allowed if rule.startswith("Read(")], [REPORT_READ, f"Read(/{HARNESS}/review-standards.md)"],
+        )
 
     def test_a_copied_skill_folder_opens_no_folder_outside_the_worktree(self):
         # 스킬 폴더만 복사해 쓰면 네 단계 위가 하네스가 아니다. 그 폴더를 읽게 열지 않는다.
@@ -471,7 +768,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         args = self.last_call()["args"]
         allowed = args[args.index("--allowedTools") + 1:args.index("--disallowedTools")]
-        self.assertEqual([rule for rule in allowed if rule.startswith("Read(")], [])
+        self.assertEqual([rule for rule in allowed if rule.startswith("Read(")], [REPORT_READ])
 
     def test_fix_takes_an_instruction_from_stdin_or_a_file(self):
         docs = self.root / "resume"
@@ -481,16 +778,16 @@ class WorkerTests(unittest.TestCase):
         follow = self.worker("fix", "cto", "-", stdin=revised, cwd=docs)
         self.assertEqual(follow.returncode, 0, follow.stderr)
         # 명령 치환이 끝 줄바꿈만 떼고, 따옴표·변수·백틱은 글자 그대로 넘긴다.
-        self.assertEqual(self.last_call()["args"][1], revised.rstrip("\n"))
+        self.assert_prompt(revised.rstrip("\n"))
         # 있는 파일 경로를 주면 그 내용을 지시로 넘긴다. 상대 경로는 부른 폴더 기준이다.
         (docs / "round2.md").write_text("둘째 회차 지시\n표 `A`\n", encoding="utf-8")
         from_file = self.worker("fix", "cto", "round2.md", cwd=docs)
         self.assertEqual(from_file.returncode, 0, from_file.stderr)
-        self.assertEqual(self.last_call()["args"][1], "둘째 회차 지시\n표 `A`")
+        self.assert_prompt("둘째 회차 지시\n표 `A`")
         self.assertIn("지시를 파일에서 읽음: round2.md", from_file.stderr)
         # 파일이 아닌 문자열은 예전처럼 그대로 넘긴다.
         literal = self.worker("fix", "cto", "missing.md", cwd=docs)
-        self.assertEqual(self.last_call()["args"][1], "missing.md")
+        self.assert_prompt("missing.md")
         self.assertNotIn("파일에서 읽음", literal.stderr)
         task = self.home / ".orchestra/resume/cto"
         self.assertEqual(sorted(path.name for path in task.glob("report-*.md")), [f"report-{n}.md" for n in range(4)])
@@ -613,6 +910,8 @@ class WorkerTests(unittest.TestCase):
         # 파일을 고치는 도구는 빼고, 워커가 관점을 나눠 살필 서브에이전트 도구는 준다.
         self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob,Bash,Agent")
         self.assertNotIn("--permission-mode", args)
+        # 범위를 적지 않은 Read 허용이라, 새 워커 브리핑에 적힌 이전 보고서(~/.orchestra)도 따로 열지 않아도 읽는다.
+        self.assertIn("Read", args[args.index("--allowedTools") + 1:args.index("--disallowedTools")])
         # 다른 브랜치를 읽는 git 명령은 허용하고, 저장소나 파일을 바꾸는 명령은 허용하지 않는다.
         for command in self.READS:
             with self.subTest(command=command):
@@ -643,7 +942,8 @@ class WorkerTests(unittest.TestCase):
         follow = self.worker("fix", "recruiter", "보강해서 다시 봐줘", cwd=docs)
         self.assertEqual(follow.returncode, 0, follow.stderr)
         follow_args = self.last_call()["args"]
-        self.assertEqual(follow_args[:4], ["-p", "보강해서 다시 봐줘", "--resume", session])
+        self.assert_prompt("보강해서 다시 봐줘")
+        self.assertEqual(follow_args[follow_args.index("--resume") + 1], session)
         self.assertEqual(follow_args[follow_args.index("--tools") + 1], "Read,Grep,Glob,Bash,Agent")
         self.assertEqual(follow_args[follow_args.index("--setting-sources") + 1], "project,local")
         self.assertIn("Read(**/.env)", follow_args[follow_args.index("--disallowedTools") + 1:])
