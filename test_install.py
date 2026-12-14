@@ -30,7 +30,7 @@ class InstallTests(unittest.TestCase):
         for file in (
             "install.sh", "link.sh", "AGENTS.md", "codex/rules/default.rules",
             "claude/CLAUDE.md", "claude/agents/code-reviewer.md", "claude/install_settings.py",
-            "git-hooks/dispatch", "skills/task-framing/SKILL.md",
+            "git-hooks/dispatch", "skills/task-framing/SKILL.md", "skills/domain-model/SKILL.md",
             "gemini/GEMINI.md", "gemini/skills/opus-worker/SKILL.md",
         ):
             target = self.checkout / file
@@ -82,11 +82,15 @@ class InstallTests(unittest.TestCase):
             (self.root / ".gemini/config/skills/opus-worker").resolve(),
             (self.checkout / "gemini/skills/opus-worker").resolve(),
         )
-        # 공용 스킬은 Gemini도 읽는다.
+        # 공용 스킬 가운데 Gemini 목록에 있는 것만 Gemini에 걸린다. 워커가 쓰는 스킬은 Claude에만 걸린다.
         for skills in (".gemini/skills", ".gemini/config/skills"):
             self.assertEqual(
                 (self.root / skills / "task-framing").resolve(), (self.checkout / "skills/task-framing").resolve(),
             )
+            self.assertFalse((self.root / skills / "domain-model").is_symlink())
+        self.assertEqual(
+            (self.claude_config / "skills/domain-model").resolve(), (self.checkout / "skills/domain-model").resolve(),
+        )
         self.assertIn("hooksPath", self.git_config.read_text())
 
         self.write(self.template, {"hooks": {"PreToolUse": [group("harness-v2")]}, "autoCompactWindow": 300000})
@@ -186,6 +190,40 @@ class InstallTests(unittest.TestCase):
         self.install()
         self.assertFalse(cli_link.exists() or cli_link.is_symlink())
         self.assertFalse(agy_link.exists() or agy_link.is_symlink())
+
+    def test_removes_gemini_links_to_skills_left_out_of_the_gemini_list(self):
+        self.write(self.template, {"hooks": {"PreToolUse": [group("harness")]}})
+        outside = self.root / "elsewhere/domain-model"
+        outside.mkdir(parents=True)
+        stale, foreign = [], []
+        for skills in (".gemini/skills", ".gemini/config/skills"):
+            folder = self.root / skills
+            folder.mkdir(parents=True)
+            # 예전 설치가 건 링크: 대상 폴더가 저장소에 남아 있어 dangling 정리로는 지워지지 않는다.
+            (folder / "domain-model").symlink_to(self.checkout / "skills/domain-model")
+            stale.append(folder / "domain-model")
+            # 저장소 밖을 가리키는 링크는 사용자가 따로 둔 것이라 건드리지 않는다.
+            (folder / "my-skill").symlink_to(outside)
+            foreign.append(folder / "my-skill")
+        check = subprocess.run(
+            [self.checkout / "link.sh", "--check"], env=self.environment, capture_output=True, text=True,
+        )
+        self.assertEqual(check.returncode, 1)
+        for link in stale:
+            self.assertIn(f"not for gemini: {link}", check.stdout)
+            self.assertTrue(link.is_symlink())
+        self.install()
+        for link in stale:
+            self.assertFalse(link.is_symlink())
+        for link in foreign:
+            self.assertTrue(link.is_symlink())
+        self.assertTrue((self.root / ".gemini/skills/task-framing").is_symlink())
+        self.assertTrue((self.claude_config / "skills/domain-model").is_symlink())
+        # 설치 뒤에는 걸 것도 지울 것도 남지 않는다.
+        settled = subprocess.run(
+            [self.checkout / "link.sh", "--check"], env=self.environment, capture_output=True, text=True,
+        )
+        self.assertEqual((settled.returncode, settled.stdout), (0, ""))
 
 
 if __name__ == "__main__":
