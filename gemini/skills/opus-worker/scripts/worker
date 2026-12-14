@@ -15,6 +15,8 @@
 #   worker open   <이름>                      끝난 워커의 세션을 작업 경로에서 Claude Code TUI로 엶
 # new·run·fix는 진행 한 줄 요약을 실시간으로 내고, 끝에 status·cwd(또는 worktree)·report 세 줄을 낸다.
 # status는 finished, failed(종료 코드), stopped(worker stop으로 끝냄), limited(Claude 사용·지출 한도, 리셋 안내가 붙음)이다.
+# 실행 중에는 running이고, claude를 띄우기 전(워크트리를 만드는 동안)에는 starting이다.
+# 실행 중인 워커는 모든 저장소·폴더를 합쳐 3개까지다(WORKER_MAX_RUNNING으로 바꿈). 넘으면 new·run·fix가 워커를 띄우지 않고 실패한다.
 set -euo pipefail
 
 # 비로그인 셸(앱·에이전트)에서는 Homebrew나 ~/.local/bin이 PATH에 빠질 수 있다. 기존 PATH를 앞세워 테스트 스텁을 가리지 않는다.
@@ -117,9 +119,11 @@ alive() {
 # 워커가 끝나야 상태를 고쳐 쓰므로, 중간에 죽은 워커는 프로세스가 살아 있는지로 가려낸다.
 task_state() {  # task_state <기록 폴더>
   local state; state="$(cat "$1/status" 2>/dev/null || echo unknown)"
-  if [[ "$state" == "running" ]] && ! alive "$(cat "$1/pid" 2>/dev/null)"; then state="dead"; fi
+  if busy "$state" && ! alive "$(cat "$1/pid" 2>/dev/null)"; then state="dead"; fi
   echo "$state"
 }
+# 워커가 떠 있는 상태다. starting은 claude를 띄우기 전이고 running은 띄운 뒤다.
+busy() { [[ "$1" == "running" || "$1" == "starting" ]]; }
 report_count() { find "$1" -maxdepth 1 -name 'report-*.md' | wc -l | tr -d ' '; }
 need_claude() { command -v claude >/dev/null 2>&1 || { echo "claude 명령을 찾을 수 없음 (PATH=$PATH)" >&2; exit 1; }; }
 # 지시를 인자 문자열, 있는 파일 경로, -(표준입력)에서 읽어 instruction에 담는다. fix와 send가 같이 쓴다.
@@ -135,6 +139,34 @@ read_instruction() {  # read_instruction <인자>
     instruction="$1"
   fi
   [[ -n "$instruction" ]] || { echo "지시가 필요함: worker $cmd <이름> \"<지시>\" | <파일> | - <<'EOF'" >&2; exit 1; }
+}
+# 이 워커를 띄우는 중(starting)으로 적는다. 띄우는 중이거나 실행 중인 워커가 이미 상한이면 적지 않고 실패한다.
+# 워커 여럿이 한꺼번에 돌면 구독 한도가 짧은 시간에 몰려 닳으므로, 저장소·폴더를 가리지 않고 함께 센다.
+# 세기와 적기를 한 잠금 안에서 해서, 동시에 띄운 워커들이 서로를 못 보고 함께 통과하지 않게 한다.
+# running은 run_worker가 적는다. 그 전에는 stop·send가 받을 워커가 없으므로 starting으로 구분해 거부하게 한다.
+claim_slot() {
+  local max="${WORKER_MAX_RUNNING:-3}" d state running=()
+  [[ "$max" =~ ^[1-9][0-9]*$ ]] || { echo "WORKER_MAX_RUNNING은 1 이상의 정수여야 함: $max" >&2; exit 1; }
+  mkdir -p "$HOME/.orchestra"
+  # flock 잠금은 열린 파일에 붙으므로 python이 끝나도 이 셸이 9번을 닫을 때까지 남고, 셸이 죽으면 풀린다.
+  exec 9> "$HOME/.orchestra/.lock"
+  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+  for d in "$HOME"/.orchestra/*/*/; do
+    d="${d%/}"
+    state="$(task_state "$d")"
+    if busy "$state"; then
+      running+=("$(basename "$(dirname "$d")")/$(cat "$d/name" 2>/dev/null || basename "$d")")
+    fi
+  done
+  if (( ${#running[@]} >= max )); then
+    echo "실행 중인 워커가 이미 ${#running[@]}개임 (상한 ${max}개): ${running[*]}" >&2
+    echo "하나가 끝난 뒤 다시 실행한다. 멈춘 워커는 그 저장소·폴더에서 worker stop <이름>으로 끝낸다." >&2
+    exit 1
+  fi
+  mkdir -p "$dir"
+  echo $$ > "$dir/pid"
+  echo "starting" > "$dir/status"
+  exec 9>&-
 }
 need_worktree() {
   need_task
@@ -226,7 +258,7 @@ case "$cmd" in
     need_claude
     brief="$(cat "${3:--}")"
     base="$(git rev-parse HEAD)"
-    mkdir -p "$dir"
+    claim_slot
     echo "$name" > "$dir/name"
     printf '%s\n' "$brief" > "$dir/brief.md"
     echo "$base" > "$dir/base"
@@ -251,7 +283,7 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     need_claude
     brief="$(cat "${3:--}")"
     workdir="$(pwd -P)"
-    mkdir -p "$dir"
+    claim_slot
     echo "$name" > "$dir/name"
     printf '%s\n' "$brief" > "$dir/brief.md"
     echo "$root" > "$dir/repo"
@@ -265,7 +297,7 @@ $brief" "$dir/report-0.md" --session-id "$sid"
   fix)
     need_task
     # 실행 중인 세션을 --resume으로 또 띄우면 같은 세션이 둘이 된다. 실행 중 추가 지시는 send가 맡는다.
-    if [[ "$(task_state "$dir")" == "running" ]]; then
+    if busy "$(task_state "$dir")"; then
       echo "'$name' 워커가 아직 실행 중임. 실행 중 추가 지시는: worker send $name -" >&2
       exit 1
     fi
@@ -279,12 +311,14 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     fi
     need_claude
     read_instruction "${3:-}"
+    claim_slot
     run_worker "$mode" "$workdir" "$instruction" "$dir/report-$(report_count "$dir").md" --resume "$(cat "$dir/session")"
     ;;
   send)
     need_task
     state="$(task_state "$dir")"
     resume_hint="같은 세션에 이어서 맡기려면: worker fix $name -"
+    [[ "$state" != "starting" ]] || { echo "'$name' 워커는 아직 띄우는 중임 (status: starting). running이 된 뒤 다시 send한다." >&2; exit 1; }
     [[ "$state" == "running" ]] || { echo "'$name' 워커는 실행 중이 아님 (status: $state). $resume_hint" >&2; exit 1; }
     [[ ! -f "$dir/stop-requested" ]] || { echo "'$name' 워커는 끊는 중임. 끝난 뒤 $resume_hint" >&2; exit 1; }
     read_instruction "${3:-}"
@@ -344,7 +378,7 @@ $brief" "$dir/report-0.md" --session-id "$sid"
   rm)
     need_task
     if [[ "$(task_mode)" == "run" ]]; then
-      if [[ "$(cat "$dir/status" 2>/dev/null || true)" == "running" ]] && alive "$(cat "$dir/pid")"; then
+      if busy "$(task_state "$dir")"; then
         echo "'$name' 워커가 아직 실행 중임" >&2
         exit 1
       fi
@@ -388,7 +422,7 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     ;;
   open)
     need_task
-    if [[ "$(task_state "$dir")" == "running" ]]; then
+    if busy "$(task_state "$dir")"; then
       echo "'$name' 워커가 아직 실행 중임. 같은 세션을 동시에 열면 충돌하므로 끝난 뒤 열거나 worker watch $name 으로 관전" >&2
       exit 1
     fi

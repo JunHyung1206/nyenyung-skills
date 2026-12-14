@@ -250,6 +250,12 @@ class WorkerTests(unittest.TestCase):
 
     def start(self, *args, stdin, cwd=None, **environment):
         """worker를 백그라운드로 띄우고 claude가 실행될 때까지 기다린다."""
+        process = self.spawn(*args, stdin=stdin, cwd=cwd, **environment)
+        self.wait_until(self.calls.exists)
+        return process
+
+    def spawn(self, *args, stdin, cwd=None, **environment):
+        """worker를 백그라운드로 띄우고 기다리지 않는다."""
         process = subprocess.Popen(
             [WORKER, *args], cwd=cwd or self.repo, env={**self.environment, **environment},
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
@@ -260,8 +266,10 @@ class WorkerTests(unittest.TestCase):
         process.stdin.write(stdin.encode())
         process.stdin.close()
         process.stdin = None  # Python 3.9의 communicate()가 이미 닫힌 stdin을 flush하다 실패하지 않게 비운다.
-        self.wait_until(self.calls.exists)
         return process
+
+    def claude_runs(self):
+        return len(self.calls.read_text(encoding="utf-8").splitlines()) if self.calls.exists() else 0
 
     @staticmethod
     def trace_has(path, text):
@@ -513,6 +521,115 @@ class WorkerTests(unittest.TestCase):
         release.touch()
         self.assertEqual(process.communicate(timeout=15)[0].decode().splitlines()[-3], "status: finished")
         self.assertEqual(sorted(path.name for path in self.task.glob("report-*.md")), ["report-0.md"])
+
+    def test_a_worker_over_the_running_limit_is_refused_and_leaves_no_record(self):
+        docs = self.root / "docs"
+        docs.mkdir()
+        self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full")
+        release = self.root / "release"
+        hold = {"STUB_STREAM": "full", "STUB_WAIT_FILE": str(release)}
+        first = self.spawn("new", "feat/a", "-", stdin="브리핑\n", **hold)
+        self.wait_until(lambda: self.claude_runs() == 2)
+        second = self.spawn("new", "feat/b", "-", stdin="브리핑\n", **hold)
+        self.wait_until(lambda: self.claude_runs() == 3)
+        # 다른 폴더의 읽기 전용 워커도 같은 상한에 든다.
+        third = self.spawn("run", "review", "-", stdin="질문\n", cwd=docs, **hold)
+        self.wait_until(lambda: self.claude_runs() == 4)
+
+        refused = self.worker("new", "feat/d", "-", stdin="브리핑\n", **hold)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("실행 중인 워커가 이미 3개임 (상한 3개)", refused.stderr)
+        for running in ("shop/feat/a", "shop/feat/b", "docs/review"):
+            self.assertIn(running, refused.stderr)
+        self.assertFalse((self.home / ".orchestra/shop/feat-d").exists())
+        self.assertEqual(self.git("branch", "--list", "feat/d"), "")
+        self.assertEqual(self.worker("run", "cto", "-", stdin="질문\n", cwd=docs, **hold).returncode, 1)
+        self.assertFalse((self.home / ".orchestra/docs/cto").exists())
+        # 끝난 워커를 잇는 fix도 워커를 하나 더 띄우므로 거부하고, 끝난 회차의 기록은 그대로 둔다.
+        resumed = self.worker("fix", "feat/12-login", "이어서", **hold)
+        self.assertEqual(resumed.returncode, 1)
+        self.assertIn("상한 3개", resumed.stderr)
+        self.assertEqual((self.task / "status").read_text(encoding="utf-8").strip(), "finished")
+        self.assertEqual(sorted(path.name for path in self.task.glob("report-*.md")), ["report-0.md"])
+        self.assertEqual(self.claude_runs(), 4)
+
+        # 강제 종료돼 status가 running으로 남은 워커는 세지 않는다.
+        os.killpg(third.pid, signal.SIGKILL)
+        third.wait()
+        self.assertEqual((self.home / ".orchestra/docs/review/status").read_text(encoding="utf-8").strip(), "running")
+        fourth = self.spawn("new", "feat/d", "-", stdin="브리핑\n", **hold)
+        self.wait_until(lambda: self.claude_runs() == 5)
+        release.touch()
+        for process in (first, second, fourth):
+            self.assertEqual(process.communicate(timeout=15)[0].decode().splitlines()[-3], "status: finished")
+        self.assertEqual(self.worker("fix", "feat/12-login", "이어서", **hold).stdout.splitlines()[-3], "status: finished")
+
+    def test_workers_started_at_the_same_moment_do_not_pass_the_limit_together(self):
+        docs = self.root / "docs"
+        docs.mkdir()
+        release = self.root / "release"
+        processes = [
+            self.spawn(
+                "run", f"review-{number}", "-", stdin="질문\n", cwd=docs,
+                WORKER_MAX_RUNNING="2", STUB_STREAM="full", STUB_WAIT_FILE=str(release),
+            )
+            for number in range(6)
+        ]
+        self.wait_until(lambda: sum(process.poll() is not None for process in processes) == 4 and self.claude_runs() == 2)
+        refused = [process for process in processes if process.poll() is not None]
+        self.assertEqual([process.returncode for process in refused], [1] * 4)
+        self.assertEqual(self.claude_runs(), 2)
+        self.assertEqual(len(list((self.home / ".orchestra/docs").iterdir())), 2)
+        release.touch()
+        for process in processes:
+            if process not in refused:
+                self.assertEqual(process.communicate(timeout=15)[0].decode().splitlines()[-3], "status: finished")
+
+    def test_a_worker_still_being_set_up_holds_a_slot_and_takes_no_stop_or_send(self):
+        # 워크트리를 만드는 git이 post-checkout 훅에서 기다리게 해, claude를 띄우기 전 구간을 붙잡는다.
+        release = self.root / "release"
+        hook = self.repo / ".git/hooks/post-checkout"
+        hook.write_text(f'#!/bin/sh\nwhile [ ! -e "{release}" ]; do sleep 0.05; done\n', encoding="utf-8")
+        hook.chmod(0o755)
+        status = self.task / "status"
+        process = self.spawn("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full")
+        self.wait_until(lambda: status.exists() and status.read_text(encoding="utf-8").strip() == "starting")
+        self.assertEqual(self.worker("status", "feat/12-login").stdout.splitlines()[0], "status: starting")
+
+        stopped = self.worker("stop", "feat/12-login")
+        self.assertEqual(stopped.returncode, 1)
+        self.assertIn("실행 중이 아님 (status: starting)", stopped.stderr)
+        self.assertFalse((self.task / "stop-requested").exists())
+        # send는 fix로, fix는 send로 떠넘기지 않게, 띄우는 중에는 send가 다시 send하라고 알린다.
+        sent = self.worker("send", "feat/12-login", "추가 지시")
+        self.assertEqual(sent.returncode, 1)
+        self.assertIn("아직 띄우는 중임 (status: starting)", sent.stderr)
+        self.assertNotIn("worker fix", sent.stderr)
+        for command in (("fix", "feat/12-login", "이어서"), ("open", "feat/12-login")):
+            result = self.worker(*command)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("아직 실행 중임", result.stderr)
+        docs = self.root / "docs"
+        docs.mkdir()
+        refused = self.worker("run", "review", "-", stdin="질문\n", cwd=docs, WORKER_MAX_RUNNING="1")
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("shop/feat/12-login", refused.stderr)
+        self.assertEqual(self.claude_runs(), 0)
+
+        release.touch()
+        self.assertEqual(process.communicate(timeout=15)[0].decode().splitlines()[-3], "status: finished")
+        self.assertEqual(self.claude_runs(), 1)
+
+    def test_a_limit_that_is_not_a_positive_number_is_reported(self):
+        for value in ("abc", "0", ""):
+            with self.subTest(value=value):
+                result = self.worker("new", "feat/12-login", "-", stdin="브리핑\n", WORKER_MAX_RUNNING=value)
+                if value == "":  # 빈 값은 정하지 않은 것으로 보고 기본 상한을 쓴다.
+                    self.assertEqual(result.stdout.splitlines()[-3], "status: finished")
+                    continue
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"WORKER_MAX_RUNNING은 1 이상의 정수여야 함: {value}", result.stderr)
+                self.assertFalse(self.task.exists())
 
     def test_send_refuses_a_worker_that_is_not_running(self):
         self.worker("new", "feat/12-login", "-", stdin="브리핑\n", STUB_STREAM="full")
