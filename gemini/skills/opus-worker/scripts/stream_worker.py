@@ -9,10 +9,11 @@
       inbox를 치워 새 지시를 막고 남은 지시가 없으면 stdin을 닫는다. stop-file이 생기면 중단(interrupt)을 요청한다.
       끝나면 최종 보고서를 report에 쓴다. 사용·지출 한도로 실패했으면 리셋 안내를 limit-file에 남긴다.
       TERM·INT·HUP을 받으면 claude를 끝낸 뒤 128+신호 번호로 끝난다.
-  stream_worker.py watch <trace 또는 세션 jsonl> [--pid P --status-file F] [--no-thinking]
-      기록을 읽기 좋게 보여 준다. --pid가 살아 있고 상태가 running이면 끝날 때까지 따라 읽는다.
+  stream_worker.py watch <trace 또는 세션 jsonl> [--alive-file A --status-file F] [--no-thinking]
+      기록을 읽기 좋게 보여 준다. 워커가 살아 있고(alive-file의 잠금을 쥠) 상태가 running이면 끝날 때까지 따라 읽는다.
 """
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -564,15 +565,18 @@ class Renderer:
             self.write(prefix, "[지시] " + short(block["text"], 300), "33")
 
 
-def following(pid, status_file):
-    if not pid:
+def following(alive_file, status_file):
+    if not alive_file:
         return False
+    # 워커를 띄운 명령은 끝날 때까지 이 파일에 잠금을 쥔다. worker의 worker_alive와 같은 판정이다.
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
+        with open(alive_file, encoding="utf-8") as file:
+            fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
         return False
-    except PermissionError:
+    except BlockingIOError:
         pass
+    except OSError:
+        return False
     if status_file:
         try:
             with open(status_file, encoding="utf-8") as file:
@@ -582,10 +586,10 @@ def following(pid, status_file):
     return True
 
 
-def read_lines(path, pid=None, status_file=None, interval=0.2):
+def read_lines(path, alive_file=None, status_file=None, interval=0.2):
     """파일을 줄 단위로 읽는다. 워커가 실행 중이면 끝날 때까지 새 줄을 기다린다."""
     while not os.path.exists(path):
-        if not following(pid, status_file):
+        if not following(alive_file, status_file):
             return
         time.sleep(interval)
     with open(path, "rb") as file:
@@ -598,7 +602,7 @@ def read_lines(path, pid=None, status_file=None, interval=0.2):
                     yield pending.decode("utf-8", "replace")
                     pending = b""
                 continue
-            if not following(pid, status_file):
+            if not following(alive_file, status_file):
                 pending += file.read()
                 for line in pending.splitlines(True):
                     yield line.decode("utf-8", "replace")
@@ -609,7 +613,7 @@ def read_lines(path, pid=None, status_file=None, interval=0.2):
 def watch(opts):
     renderer = Renderer(sys.stdout, sys.stdout.isatty(), not opts.no_thinking)
     try:
-        for line in read_lines(opts.path, opts.pid, opts.status_file):
+        for line in read_lines(opts.path, opts.alive_file, opts.status_file):
             renderer.render(line)
     except BrokenPipeError:
         # `| head`처럼 읽는 쪽이 먼저 닫은 경우다. 종료 때 남은 버퍼를 다시 쓰다 오류를 내지 않게 표준출력을 버린다.
@@ -632,7 +636,7 @@ def main(argv):
         run_parser.add_argument(option, required=True)
     watch_parser = actions.add_parser("watch")
     watch_parser.add_argument("path")
-    watch_parser.add_argument("--pid", type=int)
+    watch_parser.add_argument("--alive-file")
     watch_parser.add_argument("--status-file")
     watch_parser.add_argument("--no-thinking", action="store_true")
     opts = parser.parse_args(argv)

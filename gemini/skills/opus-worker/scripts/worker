@@ -101,30 +101,45 @@ need_task() {
   # 기록 경로는 저장소·폴더 이름으로 정하므로, 이름만 같은 다른 경로의 워커를 건드리지 않게 한다.
   [[ "$(cat "$dir/repo")" == "$root" ]] || { echo "'$name' 기록은 다른 저장소의 것: $(cat "$dir/repo")" >&2; exit 1; }
 }
-# 끝났지만 부모가 거두지 않은 프로세스(좀비)는 살아 있는 것으로 치지 않는다.
-# macOS 샌드박스처럼 setuid ps 실행이 막힌 환경에서는 kill -0 결과로 판정한다.
-alive() {
-  kill -0 "$1" 2>/dev/null || return 1
-  local state rc=0
-  state="$(ps -o stat= -p "$1" 2>/dev/null)" || rc=$?
-  if [[ "$rc" -eq 0 ]]; then
-    state="${state#"${state%%[![:space:]]*}"}"
-    [[ -n "$state" && "$state" != Z* ]]
-  elif [[ "$rc" -eq 1 ]]; then
-    return 1
-  else
-    return 0
-  fi
+# 워커를 띄운 명령(이 스크립트)은 끝날 때까지 기록 폴더의 alive 파일에 잠금을 쥔다. 다른 명령은 그 잠금이 쥐여 있는지로 워커가 살아 있는지 본다.
+# pid로 보면, 강제 종료나 재부팅 뒤 그 pid를 받은 무관한 프로세스를 워커로 착각해 worker stop이 그것을 끝낸다.
+# 잠금은 프로세스가 어떻게 끝나든 커널이 풀고, ps가 막힌 샌드박스에서도 똑같이 판정된다.
+worker_alive() {  # worker_alive <기록 폴더>
+  python3 -c '
+import fcntl, sys
+try:
+    fcntl.flock(open(sys.argv[1]), fcntl.LOCK_SH | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(0)
+sys.exit(1)' "$1/alive" 2>/dev/null
 }
-# 워커가 끝나야 상태를 고쳐 쓰므로, 중간에 죽은 워커는 프로세스가 살아 있는지로 가려낸다.
+# 워커가 끝나야 상태를 고쳐 쓰므로, 중간에 죽은 워커는 잠금을 아직 쥐고 있는지로 가려낸다.
 task_state() {  # task_state <기록 폴더>
   local state; state="$(cat "$1/status" 2>/dev/null || echo unknown)"
-  if busy "$state" && ! alive "$(cat "$1/pid" 2>/dev/null)"; then state="dead"; fi
+  if busy "$state" && ! worker_alive "$1"; then state="dead"; fi
   echo "$state"
 }
 # 워커가 떠 있는 상태다. starting은 claude를 띄우기 전이고 running은 띄운 뒤다.
 busy() { [[ "$1" == "running" || "$1" == "starting" ]]; }
 report_count() { find "$1" -maxdepth 1 -name 'report-*.md' | wc -l | tr -d ' '; }
+# fix가 이을 수 있는 워커인지 본다. 기록과 작업 경로가 있고 실행 중이 아니어야 한다.
+need_resumable() {
+  need_task
+  # 실행 중인 세션을 --resume으로 또 띄우면 같은 세션이 둘이 된다. 실행 중 추가 지시는 send가 맡는다.
+  if busy "$(task_state "$dir")"; then
+    echo "'$name' 워커가 아직 실행 중임. 실행 중 추가 지시는: worker send $name -" >&2
+    exit 1
+  fi
+  if [[ "$(task_mode)" == "run" ]]; then
+    [[ -d "$(cat "$dir/cwd")" ]] || { echo "'$name' 작업 경로가 없음: $(cat "$dir/cwd")" >&2; exit 1; }
+  else
+    need_worktree
+  fi
+}
+wait_gone() {  # wait_gone <초>: 이 워커가 끝나기를 그 시간까지 기다린다
+  local until=$((SECONDS + $1))
+  while worker_alive "$dir" && (( SECONDS < until )); do sleep 0.2; done
+}
 need_claude() { command -v claude >/dev/null 2>&1 || { echo "claude 명령을 찾을 수 없음 (PATH=$PATH)" >&2; exit 1; }; }
 # 지시를 인자 문자열, 있는 파일 경로, -(표준입력)에서 읽어 instruction에 담는다. fix와 send가 같이 쓴다.
 read_instruction() {  # read_instruction <인자>
@@ -140,17 +155,23 @@ read_instruction() {  # read_instruction <인자>
   fi
   [[ -n "$instruction" ]] || { echo "지시가 필요함: worker $cmd <이름> \"<지시>\" | <파일> | - <<'EOF'" >&2; exit 1; }
 }
+# 워커를 띄우거나 지우는 명령이 하나씩 지나가게 하는 잠금이다. 9번을 닫거나 명령이 끝나면 풀린다.
+# flock 잠금은 열린 파일에 붙으므로 python이 끝나도 이 셸이 9번을 닫을 때까지 남고, 셸이 죽으면 풀린다.
+lock_records() {
+  mkdir -p "$HOME/.orchestra"
+  exec 9> "$HOME/.orchestra/.lock"
+  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+}
 # 이 워커를 띄우는 중(starting)으로 적는다. 띄우는 중이거나 실행 중인 워커가 이미 상한이면 적지 않고 실패한다.
 # 워커 여럿이 한꺼번에 돌면 구독 한도가 짧은 시간에 몰려 닳으므로, 저장소·폴더를 가리지 않고 함께 센다.
 # 세기와 적기를 한 잠금 안에서 해서, 동시에 띄운 워커들이 서로를 못 보고 함께 통과하지 않게 한다.
 # running은 run_worker가 적는다. 그 전에는 stop·send가 받을 워커가 없으므로 starting으로 구분해 거부하게 한다.
-claim_slot() {
+# 같은 이름의 new·run·fix·rm을 동시에 부르면 잠금 밖의 검사를 함께 통과하므로, 그 검사를 잠금 안에서 다시 해 하나만 지나가게 한다.
+claim_slot() {  # claim_slot <잠금 안에서 다시 할 검사>
   local max="${WORKER_MAX_RUNNING:-3}" d state running=()
   [[ "$max" =~ ^[1-9][0-9]*$ ]] || { echo "WORKER_MAX_RUNNING은 1 이상의 정수여야 함: $max" >&2; exit 1; }
-  mkdir -p "$HOME/.orchestra"
-  # flock 잠금은 열린 파일에 붙으므로 python이 끝나도 이 셸이 9번을 닫을 때까지 남고, 셸이 죽으면 풀린다.
-  exec 9> "$HOME/.orchestra/.lock"
-  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+  lock_records
+  "$1"
   for d in "$HOME"/.orchestra/*/*/; do
     d="${d%/}"
     state="$(task_state "$d")"
@@ -164,7 +185,14 @@ claim_slot() {
     exit 1
   fi
   mkdir -p "$dir"
+  # 띄우는 중에도 다른 명령이 이 기록을 제 저장소의 것으로 알아보게 repo를 먼저 적는다.
+  echo "$root" > "$dir/repo"
   echo $$ > "$dir/pid"
+  # 이 셸이 끝날 때까지 8번에 잠금을 쥔다(worker_alive가 보는 것). 파일을 새로 만들어, 앞 회차의 파일을 아직 연 프로세스가 있어도 기다리지 않는다.
+  # 8번을 물려받은 프로세스가 이 셸보다 오래 살면 죽은 워커가 살아 있는 것으로 보이므로, 오래 사는 자식(git, claude)은 8번을 닫고 띄운다.
+  rm -f "$dir/alive"
+  exec 8> "$dir/alive"
+  python3 -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_EX)'
   echo "starting" > "$dir/status"
   exec 9>&-
 }
@@ -188,10 +216,9 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
   rm -f "$dir/stop-requested" "$dir/limit"
   rm -rf "$dir/inbox" "$dir/inbox.sealed"
   mkdir "$dir/inbox"
-  echo "running" > "$dir/status"
-  echo $$ > "$dir/pid"
-  # 보고서는 끝날 때 채워진다. 실행 중에도 회차 계산(report_count)과 status가 이 회차를 보도록 먼저 만든다.
+  # 보고서는 끝날 때 채워진다. 실행 중에도 회차 계산(report_count)과 status·watch가 이 회차를 보도록 running을 적기 전에 만든다.
   : > "$report"
+  echo "running" > "$dir/status"
   # 두 모드 모두 MCP 서버를 싣지 않는다. 허용 목록에 MCP 도구가 없어 실어도 쓰지 못하고 고정 비용만 는다.
   if [[ "$mode" == "run" ]]; then
     # Edit·Write 도구가 없어 서브에이전트도 파일을 고치지 못한다. Agent는 워커가 관점을 나눠 살피는 데 쓴다.
@@ -206,7 +233,7 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
         --append-system-prompt "$(cat "$run_rules")" \
         --allowedTools "${READ_ALLOW[@]}" \
         --disallowedTools "${READ_DENY[@]}" <<< "$prompt"
-    ) &
+    ) 8>&- &
   else
     # 구현 워커는 워커 안 리뷰어와 가드 훅을 쓰므로 사용자 설정을 그대로 싣는다.
     # 시스템 프롬프트를 회차마다 같게 두어 세션을 이어 쓸 때 캐시가 깨지지 않게 한다. 기준 커밋은 첫 프롬프트에 넣는다.
@@ -219,7 +246,7 @@ run_worker() {  # run_worker <모드> <작업경로> <프롬프트> <보고서 �
         --append-system-prompt "$(cat "$rules")" \
         --allowedTools "${ALLOW[@]}" \
         --disallowedTools "${DENY[@]}" <<< "$prompt"
-    ) &
+    ) 8>&- &
   fi
   child=$!
   # 셸 도구의 시간 제한 등으로 이 스크립트가 종료 신호를 받으면 워커도 끝낸다.
@@ -258,15 +285,14 @@ case "$cmd" in
     need_claude
     brief="$(cat "${3:--}")"
     base="$(git rev-parse HEAD)"
-    claim_slot
+    claim_slot need_new_name
     echo "$name" > "$dir/name"
     printf '%s\n' "$brief" > "$dir/brief.md"
     echo "$base" > "$dir/base"
-    echo "$root" > "$dir/repo"
     echo "worktree" > "$dir/mode"
     echo "${WORKER_MODEL:-opus}" > "$dir/model"
     echo "$wt" > "$dir/cwd"
-    if ! git -C "$root" worktree add "$wt" -b "$name" "$base" > "$dir/worktree.log" 2>&1; then
+    if ! git -C "$root" worktree add "$wt" -b "$name" "$base" > "$dir/worktree.log" 2>&1 8>&-; then
       cat "$dir/worktree.log" >&2
       rm -rf "$dir"
       exit 1
@@ -283,10 +309,9 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     need_claude
     brief="$(cat "${3:--}")"
     workdir="$(pwd -P)"
-    claim_slot
+    claim_slot need_new_name
     echo "$name" > "$dir/name"
     printf '%s\n' "$brief" > "$dir/brief.md"
-    echo "$root" > "$dir/repo"
     echo "run" > "$dir/mode"
     echo "${WORKER_MODEL:-opus}" > "$dir/model"
     echo "$workdir" > "$dir/cwd"
@@ -295,23 +320,12 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     run_worker run "$workdir" "$brief" "$dir/report-0.md" --session-id "$sid"
     ;;
   fix)
-    need_task
-    # 실행 중인 세션을 --resume으로 또 띄우면 같은 세션이 둘이 된다. 실행 중 추가 지시는 send가 맡는다.
-    if busy "$(task_state "$dir")"; then
-      echo "'$name' 워커가 아직 실행 중임. 실행 중 추가 지시는: worker send $name -" >&2
-      exit 1
-    fi
+    need_resumable
     mode="$(task_mode)"
-    if [[ "$mode" == "run" ]]; then
-      workdir="$(cat "$dir/cwd")"
-      [[ -d "$workdir" ]] || { echo "'$name' 작업 경로가 없음: $workdir" >&2; exit 1; }
-    else
-      need_worktree
-      workdir="$wt"
-    fi
+    if [[ "$mode" == "run" ]]; then workdir="$(cat "$dir/cwd")"; else workdir="$wt"; fi
     need_claude
     read_instruction "${3:-}"
-    claim_slot
+    claim_slot need_resumable
     run_worker "$mode" "$workdir" "$instruction" "$dir/report-$(report_count "$dir").md" --resume "$(cat "$dir/session")"
     ;;
   send)
@@ -355,18 +369,13 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     # status는 run_worker만 쓴다. 표식을 남기면 끝나는 run_worker가 종료 코드와 상관없이 stopped로 적는다.
     # stream_worker.py가 표식을 보고 claude에 중단을 요청한다. 10초 안에 안 끝나면 TERM으로 끝낸다.
     : > "$dir/stop-requested"
-    for ((i = 0; i < 50; i++)); do
-      alive "$pid" || break
-      sleep 0.2
-    done
-    if alive "$pid"; then
+    wait_gone 10
+    # 워커가 잠금을 쥐고 있는 동안에는 pid가 그 워커의 것이다.
+    if worker_alive "$dir"; then
       kill -TERM "$pid" 2>/dev/null || true
-      for ((i = 0; i < 150; i++)); do
-        alive "$pid" || break
-        sleep 0.2
-      done
+      wait_gone 30
     fi
-    if alive "$pid"; then
+    if worker_alive "$dir"; then
       echo "'$name' 워커가 40초 안에 끝나지 않음 (pid $pid)" >&2
       exit 1
     fi
@@ -377,16 +386,20 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     ;;
   rm)
     need_task
+    # 실행 중인지 보기와 지우기를 워커를 띄우는 잠금 안에서 해, 그 사이에 fix가 이 워커를 띄우지 않게 한다.
+    lock_records
+    need_task
+    if busy "$(task_state "$dir")"; then
+      echo "'$name' 워커가 아직 실행 중임" >&2
+      exit 1
+    fi
     if [[ "$(task_mode)" == "run" ]]; then
-      if busy "$(task_state "$dir")"; then
-        echo "'$name' 워커가 아직 실행 중임" >&2
-        exit 1
-      fi
       rm -rf "$dir"
     else
       need_worktree
       need_git
-      git -C "$root" worktree remove "$wt"
+      # git이 남기는 프로세스가 워커를 띄우는 잠금을 물려받아 쥐고 있지 않게 9번을 닫고 띄운다.
+      git -C "$root" worktree remove "$wt" 9>&-
     fi
     ;;
   ls)
@@ -404,13 +417,20 @@ $brief" "$dir/report-0.md" --session-id "$sid"
     ;;
   watch)
     need_task
+    # 띄우는 중에는 이번 회차의 보고서와 trace가 아직 없다. 워커가 뜰 때까지 기다렸다가 그 회차를 따라 읽는다.
+    if [[ "$(task_state "$dir")" == "starting" ]]; then
+      echo "'$name' 워커를 띄우는 중이라 뜰 때까지 기다림" >&2
+      while [[ "$(task_state "$dir")" == "starting" ]]; do sleep 0.2; done
+      # 워크트리를 만들지 못한 new는 기록을 지운다.
+      need_task
+    fi
     rounds="$(report_count "$dir")"
     [[ "$rounds" -gt 0 ]] || { echo "'$name' 워커의 회차 기록이 없음" >&2; exit 1; }
     source_file="$dir/trace-$((rounds - 1)).jsonl"
     follow=()
     if [[ "$(task_state "$dir")" == "running" ]]; then
       # 실행 중이면 trace가 곧 생기므로 기다리며 따라 읽는다.
-      follow=(--pid "$(cat "$dir/pid")" --status-file "$dir/status")
+      follow=(--alive-file "$dir/alive" --status-file "$dir/status")
     elif [[ ! -f "$source_file" ]]; then
       # trace를 남기기 전의 기록은 Claude Code가 남긴 세션 기록을 읽는다.
       source_file="$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" -mindepth 2 -maxdepth 2 \
