@@ -1,6 +1,6 @@
 # knowledge records
 
-At the wrap-up step at the end of work, carry this session's user corrections and decisions over to the next session. They live in `memory_dir/knowledge/`, returned by the path helper, in two files. The next session starts with a one-line headline of each entry, not the full text: for a pitfall its situation and the action to take, for a decision its opening, each cut to about 110 characters, newest first, within about 4,500 characters (pitfalls first, up to about 2,500). The full entry is read from the file only when a session works in that area, so put the action and the area where a reader can find them in that headline, add new entries at the end, and keep each entry short.
+At the wrap-up step at the end of work, carry this session's user corrections and decisions over to the next session. They live in `memory_dir/knowledge/`, returned by the path helper, in two files. The next session starts with a one-line headline of each entry, not the full text: for a pitfall its situation and the action to take, for a decision its opening, each cut to about 110 characters, newest first, within about 6,000 characters (pitfalls first, up to about 2,800). The full entry is read from the file only when a session works in that area, so put the action and the area where a reader can find them in that headline, add new entries at the end, and keep each entry short.
 
 | File | What to keep |
 |---|---|

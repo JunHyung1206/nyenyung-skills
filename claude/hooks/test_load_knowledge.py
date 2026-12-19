@@ -75,7 +75,7 @@ class KnowledgeHookTests(unittest.TestCase):
 
             context = self.context(repo, codex_home)
 
-            self.assertLess(len(context), 5_000)
+            self.assertLessEqual(len(context), 6_000)
             self.assertIn("/tmp/session.jsonl", context)
             self.assertNotIn("끝", context)  # 긴 항목은 한 줄 요약으로 잘린다
             self.assertIn("\n" + pitfalls[-1][:111] + "…\n", context)  # 110자에서 자르고 줄임표를 붙인다
@@ -91,6 +91,27 @@ class KnowledgeHookTests(unittest.TestCase):
             # 결정이 많아도 교정이 먼저 자리를 받는다.
             self.assertGreater(sum("- 교정 {:02d}: ".format(i) in context for i in range(60)), 15)
             self.assertGreater(sum("- 결정 {:02d}: ".format(i) in context for i in range(90)), 3)
+
+    def test_records_within_the_distill_size_limits_load_every_headline(self):
+        from knowledge_size import LIMITS
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, codex_home, knowledge = self.knowledge_dir(Path(tmp))
+            labels = {}
+            for name, label in (("pitfalls.md", "교정"), ("decisions.md", "결정")):
+                count, chars = LIMITS[name]
+                prefix = "- {} ".format(label)
+                items = [prefix + "{:02d}: ".format(i) for i in range(count)]
+                items = [item + "가" * (chars - len(item)) for item in items]  # knowledge_size가 재는 길이가 상한과 같다
+                (knowledge / name).write_text("# Title\n\n" + "\n".join(items), encoding="utf-8")
+                labels[name] = [item[2:len(prefix) + 3] for item in items]
+
+            context = self.context(repo, codex_home)
+
+            self.assertNotIn("앞선", context)
+            for name, names in labels.items():
+                for label in names:
+                    self.assertIn(label, context, name)
+            self.assertLessEqual(len(context), 6_000)
 
     def test_pitfall_headline_keeps_situation_and_action_without_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:

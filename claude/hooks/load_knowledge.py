@@ -21,8 +21,8 @@ from knowledge_size import entries  # noqa: E402  크기를 재는 쪽과 싣는
 from resolve_project import resolve_project  # noqa: E402
 
 FILES = ("pitfalls.md", "decisions.md")
-LIMIT = 4500  # additionalContext 전체 글자 수. 세션 시작 컨텍스트를 줄이려고 Claude Code 상한(10,000자)보다 훨씬 작게 둔다.
-PITFALLS_SHARE = 2500  # 결정이 자리를 다 쓰지 않도록 교정에 먼저 주는 몫
+LIMIT = 6000  # additionalContext 전체 글자 수. 세션 시작 컨텍스트를 줄이려고 Claude Code 상한(10,000자)보다 훨씬 작게 둔다.
+PITFALLS_SHARE = 2800  # 결정이 자리를 다 쓰지 않도록 교정에 먼저 주는 몫
 HEADLINE = 110  # 항목 한 줄 요약의 최대 글자 수
 EVIDENCE = re.compile(r" \((교정|다시|사용자 결정|근거|지시|에이전트 보고)")
 NOTE_ROOM = 200  # 빠진 항목을 알리는 줄의 자리
