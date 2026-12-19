@@ -44,7 +44,7 @@ npx skills@latest add JunHyung1206/nyenyung-skills
 
 ### 실제 실패를 놓치는 테스트
 
-전체 하네스의 `work-reviewer`는 원래 요청과 구현을 대조하고 테스트가 실제 동작을 검증하는지 읽습니다. 데이터 무결성, 권한, 결제처럼 잘못됐을 때 영향이 큰 변경은 `code-reviewer`가 별도로 diff를 봅니다. 테스트가 중요한 실패를 잡을지 읽어서 판단하기 어려우면, `fault-injection`으로 동작을 잠깐 깨뜨려 테스트가 실패하는지 확인합니다. [작업·리뷰 절차](AGENTS.md) · [리뷰 기준](review-standards.md) · [fault-injection](skills/fault-injection/SKILL.md)
+전체 하네스의 `work-reviewer`는 원래 요청과 구현을 대조하고 테스트가 실제 동작을 검증하는지 읽습니다. 데이터 무결성, 권한, 결제처럼 잘못됐을 때 영향이 큰 변경은 `code-reviewer`가 별도로 diff를 봅니다. 테스트가 중요한 실패를 잡을지 읽어서 판단하기 어려우면, 리뷰어가 제안한 곳의 동작을 잠깐 깨뜨려 테스트가 실패하는지 확인합니다. [작업·리뷰 절차](AGENTS.md) · [리뷰 기준](review-standards.md)
 
 ### 작은 변경에 얽힌 여러 모듈
 
@@ -59,7 +59,7 @@ npx skills@latest add JunHyung1206/nyenyung-skills
 | 하고 싶은 일 | 스킬 |
 | --- | --- |
 | 작업 목표·범위 맞추기, 도메인 규칙 정하기 | [task-framing](skills/task-framing/SKILL.md), [domain-model](skills/domain-model/SKILL.md) |
-| 과설계 검토, 테스트의 결함 검출력 확인 | [complexity-review](skills/complexity-review/SKILL.md), [fault-injection](skills/fault-injection/SKILL.md) |
+| 과설계 검토 | [complexity-review](skills/complexity-review/SKILL.md) |
 | 화면 구현과 UI·접근성 검토 | [frontend](skills/frontend/SKILL.md) |
 | 화면 색 정하기, 색 사용과 글자 명암비 점검 | [ui-color](skills/ui-color/SKILL.md) |
 | 프로젝트 맥락 복원, 반복 실수 줄이기, 하네스 지침 다듬기 | [project-context](skills/project-context/SKILL.md), [workflow-improvement](skills/workflow-improvement/SKILL.md), [harness-tuning](skills/harness-tuning/SKILL.md) |
