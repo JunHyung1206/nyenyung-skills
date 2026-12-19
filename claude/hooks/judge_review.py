@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""SubagentStop hook: 리뷰 지적을 반영할지와 재리뷰할지를 TypeSafe Jev가 정해 리뷰 보고 끝에 붙이게 한다.
+"""리뷰 지적을 반영할지와 재리뷰할지를 TypeSafe Jev가 정해 메인 컨텍스트에 리뷰 결과와 함께 넣는다.
 
-리뷰어(work-reviewer·code-reviewer)가 끝나려 할 때 보고의 `### 지적 N` 단위로 "사용자가 맡긴 작업 범위 안인가"와
-"정확성 결함인가"를 Jev에 묻는다. 그다음 끝내기를 한 번 막고, 보고를 그대로 다시 적은 뒤 끝에 판정 블록을 붙이게 한다.
-SubagentStop의 additionalContext는 메인이 아니라 서브에이전트에 가고, 메인은 서브에이전트의 마지막 메시지만 받기 때문이다.
-이때 메인 세션의 사람 메시지, 리뷰 요청문, 지적 내용이 TypeSafe로 나간다.
+SubagentStop: 리뷰어(work-reviewer·code-reviewer)가 끝나려 할 때 보고의 `### 지적 N` 단위로 "사용자가 맡긴 작업 범위 안인가"와
+"정확성 결함인가"를 Jev에 묻고, 판정 블록을 리뷰어의 agent_id 이름으로 임시 파일에 둔다. 리뷰어를 막지 않는다.
+SubagentStop의 출력은 메인이 아니라 서브에이전트에 가므로, 예전처럼 막으면 리뷰어가 보고 전체를 다시 적느라 시간이 들었다.
+UserPromptSubmit: 리뷰어가 끝나면 하네스가 메인에 넣는 <task-notification>의 <task-id>가 agent_id다. 맡겨 둔 판정이 있으면
+additionalContext로 넣고 파일을 지운다. PostToolUse(Agent): 결과를 바로 돌려준 동기 호출이면 tool_response의 agentId로 같은 일을 한다.
+SubagentStop에서 메인 세션의 사람 메시지, 리뷰 요청문, 지적 내용이 TypeSafe로 나간다.
 
-TYPESAFE_API_KEY가 없거나 지적 제목이 없으면 아무것도 하지 않는다. 호출이 실패하면 판정하지 못했다고 붙이게 한다.
+TYPESAFE_API_KEY가 없거나 지적 제목이 없으면 판정하지 않는다. 호출이 실패하면 판정하지 못했다는 블록을 넣는다.
 """
 import json
 import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "project-context" / "scripts"))
@@ -26,6 +29,9 @@ CORRECTNESS_MIN = 0.8  # 이 이상이면 정확성 결함. 0.5~0.8에는 구조
 MESSAGE_LIMIT = 800
 STATE_LIMIT = 3000
 FINDING_LIMIT = 1200
+PENDING_DIR = Path(tempfile.gettempdir()) / "claude-jev-review"
+# 서브에이전트가 끝나면 하네스가 메인에 넣는 알림의 작업 id. SubagentStop의 agent_id와 같다(2.1.353에서 확인).
+TASK_ID = re.compile(r"<task-notification>.*?<task-id>([\w-]+)</task-id>", re.DOTALL)
 
 FINDING = re.compile(r"###\s*지적\s*(\d+)")
 HEADING = re.compile(r"#{1,3}\s")
@@ -114,10 +120,10 @@ def review_brief(agent_transcript):
     return clip(content, STATE_LIMIT, keep="ends") if isinstance(content, str) else ""
 
 
-def decision(event, key, post=None):
-    """끝내기를 막을 이유. 판정할 것이 없으면 None."""
+def judgment(event, key, post=None):
+    """리뷰어가 끝날 때의 판정 블록. 판정할 것이 없으면 None."""
     post = post or _post
-    if event.get("agent_type") not in REVIEWERS or event.get("stop_hook_active"):
+    if event.get("agent_type") not in REVIEWERS:
         return None
     report = event.get("last_assistant_message") or ""
     if not any(FINDING.match(line) for line in report.splitlines()):
@@ -134,8 +140,35 @@ def decision(event, key, post=None):
     except Exception as error:  # 네트워크·응답 형식 오류 모두 실패로 알린다
         block = "## Jev 판정\nJev로 판정하지 못했다({}). 메인은 지적을 고칠지와 재리뷰할지를 직접 판단한다.".format(
             "{}: {}".format(type(error).__name__, error)[:120])
-    return ("방금 쓴 보고를 한 글자도 바꾸지 말고 전체를 그대로 다시 적은 뒤, 맨 끝에 아래 블록을 그대로 붙여 끝낸다. "
-            "메인은 마지막 메시지만 받는다.\n\n" + block)
+    return block
+
+
+def pending(agent_id):
+    """agent_id의 판정을 맡겨 두는 파일. id가 없으면 None."""
+    safe = re.sub(r"[^A-Za-z0-9_-]", "", str(agent_id or ""))
+    return PENDING_DIR / "{}.md".format(safe) if safe else None
+
+
+def store(event, key, post=None):
+    path = pending(event.get("agent_id"))
+    block = judgment(event, key, post) if path else None
+    if block:
+        PENDING_DIR.mkdir(exist_ok=True)
+        path.write_text("{}\n{}".format(event["agent_type"], block), encoding="utf-8")
+
+
+def deliver(agent_ids):
+    """맡겨 둔 판정을 꺼내 메인에 넣을 글로 만들고 파일을 지운다. 없으면 None."""
+    parts = []
+    for path in filter(None, map(pending, agent_ids)):
+        try:
+            reviewer, block = path.read_text(encoding="utf-8").split("\n", 1)
+            path.unlink()
+        except (OSError, ValueError):
+            continue
+        parts.append("방금 돌아온 {} 리뷰 결과의 Jev 판정이다. 지적 번호는 그 보고의 `### 지적 N`을 가리킨다.\n\n{}".format(
+            reviewer, block))
+    return "\n\n".join(parts) or None
 
 
 def main():
@@ -143,12 +176,24 @@ def main():
         event = json.load(sys.stdin)
     except json.JSONDecodeError:
         return
-    key = os.environ.get("TYPESAFE_API_KEY")
-    if not key or not isinstance(event, dict):
+    if not isinstance(event, dict):
         return
-    reason = decision(event, key)
-    if reason:
-        print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+    name = event.get("hook_event_name")
+    if name == "SubagentStop":
+        key = os.environ.get("TYPESAFE_API_KEY")
+        if key:
+            store(event, key)
+        return
+    if name == "UserPromptSubmit":
+        agent_ids = TASK_ID.findall(event.get("prompt") or "")
+    elif name == "PostToolUse":
+        response = event.get("tool_response")
+        agent_ids = [response.get("agentId")] if isinstance(response, dict) and response.get("status") == "completed" else []
+    else:
+        return
+    context = deliver(agent_ids)
+    if context:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": name, "additionalContext": context}}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

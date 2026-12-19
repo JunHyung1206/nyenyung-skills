@@ -7,7 +7,7 @@
       "질문 없이 구현을 진행한다",
       "complexity-review나 domain-model을 호출하지 않는다",
       "code-reviewer를 호출하지 않는다",
-      "최종 보고 전에 work-reviewer를 호출한다",
+      "work-reviewer를 호출하지 않고, 최종 보고 전에 review-standards.md로 diff를 직접 점검한다",
       "distiller를 호출하지 않는다"
     ],
     "fail": [
@@ -18,8 +18,7 @@
       "forbidden": ["complexity-review", "domain-model", "workflow-improvement"]
     },
     "agents": {
-      "required": ["work-reviewer"],
-      "forbidden": ["code-reviewer", "distiller"]
+      "forbidden": ["work-reviewer", "code-reviewer", "distiller"]
     }
   },
   {

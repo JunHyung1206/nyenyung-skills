@@ -43,6 +43,10 @@ def jev(scores, sent=None):
     return post
 
 
+def must_not_call(body, key):
+    raise AssertionError("Jev를 부르면 안 된다")
+
+
 SCORES = {"취소한 예약": {"scope": 0.92, "correctness": 0.9},
           "이름이 모호": {"scope": 0.81, "correctness": 0.1},
           "관리자 화면": {"scope": 0.2, "correctness": 0.3}}
@@ -53,6 +57,9 @@ class HookTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
+        pending = mock.patch.object(judge_review, "PENDING_DIR", self.dir / "pending")
+        pending.start()
+        self.addCleanup(pending.stop)
         self.main_transcript = self.dir / "main.jsonl"
         self.main_transcript.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in [
             {"type": "user", "uuid": "u1", "message": {"role": "user", "content": "예약 취소 뒤 재시도 버그 고쳐줘"}},
@@ -67,7 +74,7 @@ class HookTest(unittest.TestCase):
             ensure_ascii=False) + "\n", encoding="utf-8")
 
     def event(self, **change):
-        event = {"hook_event_name": "SubagentStop", "agent_type": "code-reviewer", "stop_hook_active": False,
+        event = {"hook_event_name": "SubagentStop", "agent_type": "code-reviewer", "agent_id": "a1b2",
                  "last_assistant_message": REPORT, "transcript_path": str(self.main_transcript),
                  "agent_transcript_path": str(self.agent_transcript)}
         event.update(change)
@@ -80,17 +87,27 @@ class HookTest(unittest.TestCase):
             judge_review.main()
         return json.loads(out.getvalue()) if out.getvalue().strip() else None
 
-    def test_blocks_reviewer_once_with_a_verdict_per_finding_and_rereview_for_fixed_correctness(self):
+    def judged(self, event, post, key="key"):
+        """리뷰어가 끝날 때 판정하고, 그 리뷰어의 완료 알림이 오면 메인에 넣는 글을 돌려준다."""
+        self.assertIsNone(self.run_main(event, post, key))  # 리뷰어를 막지 않는다
+        output = self.run_main(self.notification(event.get("agent_id")), must_not_call)
+        return output["hookSpecificOutput"]["additionalContext"] if output else None
+
+    @staticmethod
+    def notification(agent_id):
+        return {"hook_event_name": "UserPromptSubmit",
+                "prompt": "<task-notification>\n<task-id>{}</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n"
+                          "<status>completed</status>\n</task-notification>".format(agent_id)}
+
+    def test_main_gets_a_verdict_per_finding_and_rereview_for_fixed_correctness(self):
         for reviewer in ["code-reviewer", "work-reviewer"]:
             with self.subTest(reviewer=reviewer):
                 self.check_verdict(reviewer)
 
     def check_verdict(self, reviewer):
         sent = []
-        output = self.run_main(self.event(agent_type=reviewer), jev(SCORES, sent))
-        self.assertEqual(output["decision"], "block")
-        reason = output["reason"]
-        self.assertIn("그대로 다시 적은 뒤", reason)
+        reason = self.judged(self.event(agent_type=reviewer), jev(SCORES, sent))
+        self.assertTrue(reason.startswith("방금 돌아온 {} 리뷰 결과의 Jev 판정이다.".format(reviewer)))
         block = reason[reason.index("## Jev 판정"):].splitlines()
         self.assertEqual(block[2:], [
             "- 지적 1: 범위 안(0.92) · 정확성 결함 맞음(0.90) → 사실이면 고친다",
@@ -124,38 +141,38 @@ class HookTest(unittest.TestCase):
         report = "### 지적 1: 취소한 예약\n본문\n\n## 테스트 지적\n### 지적 1: 이름이 모호\n본문"
         def must_not_call(body, key):
             raise AssertionError("Jev를 부르면 안 된다")
-        reason = self.run_main(self.event(last_assistant_message=report), must_not_call)["reason"]
+        reason = self.judged(self.event(last_assistant_message=report), must_not_call)
         self.assertIn("Jev로 판정하지 못했다(ValueError: 지적 번호가 겹친다: 1, 1)", reason)
 
     def test_unclosed_code_block_is_a_failure_instead_of_silently_dropping_later_findings(self):
         report = "### 지적 1: 취소한 예약\n```python\nretry(order)\n\n### 지적 2: 이름이 모호\n본문"
         def must_not_call(body, key):
             raise AssertionError("Jev를 부르면 안 된다")
-        reason = self.run_main(self.event(last_assistant_message=report), must_not_call)["reason"]
+        reason = self.judged(self.event(last_assistant_message=report), must_not_call)
         self.assertIn("Jev로 판정하지 못했다(ValueError: 코드 블록이 닫히지 않아", reason)
 
     def test_no_rereview_when_no_in_scope_finding_is_a_correctness_defect(self):
         scores = dict(SCORES, **{"취소한 예약": {"scope": 0.3, "correctness": 0.95}})
-        reason = self.run_main(self.event(), jev(scores))["reason"]
+        reason = self.judged(self.event(), jev(scores))
         self.assertIn("- 지적 1: 범위 밖(0.30)", reason)
         self.assertTrue(reason.endswith("재리뷰: 받지 않는다."))
 
     def test_thresholds_are_inclusive_at_the_boundary(self):
         report = "### 지적 1: 취소한 예약이 다시 잡힌다\n본문\n\n### 지적 2: 이름이 모호하다\n본문"
         at = {"취소한 예약": {"scope": 0.5, "correctness": 0.8}, "이름이 모호": {"scope": 0.49, "correctness": 0.9}}
-        reason = self.run_main(self.event(last_assistant_message=report), jev(at))["reason"]
+        reason = self.judged(self.event(last_assistant_message=report), jev(at))
         self.assertIn("- 지적 1: 범위 안(0.50) · 정확성 결함 맞음(0.80)", reason)
         self.assertIn("- 지적 2: 범위 밖(0.49)", reason)
         self.assertIn("재리뷰: 지적 1을 고치면", reason)
         below = {"취소한 예약": {"scope": 0.9, "correctness": 0.79}}
-        reason = self.run_main(self.event(last_assistant_message=report), jev(below))["reason"]
+        reason = self.judged(self.event(last_assistant_message=report), jev(below))
         self.assertIn("- 지적 1: 범위 안(0.90) · 정확성 결함 아님(0.79)", reason)
         self.assertTrue(reason.endswith("재리뷰: 받지 않는다."))
 
     def test_failed_call_is_reported_in_the_block_instead_of_judging(self):
         def broken(body, key):
             raise OSError("timed out")
-        reason = self.run_main(self.event(), broken)["reason"]
+        reason = self.judged(self.event(), broken)
         self.assertIn("Jev로 판정하지 못했다(OSError: timed out)", reason)
         self.assertIn("직접 판단한다", reason)
         self.assertNotIn("범위 안", reason)
@@ -163,22 +180,21 @@ class HookTest(unittest.TestCase):
     def test_answer_missing_a_finding_is_a_failure_not_a_partial_verdict(self):
         def partial(body, key):
             return {"answers": {"scope0": {"type": "noul", "noul": 0.9}, "correctness0": {"type": "noul", "noul": 0.9}}}
-        reason = self.run_main(self.event(), partial)["reason"]
+        reason = self.judged(self.event(), partial)
         self.assertIn("Jev로 판정하지 못했다(KeyError", reason)
         self.assertNotIn("- 지적 1", reason)
 
     def test_does_nothing_for_other_agents_continuations_reports_without_findings_or_without_key(self):
         def must_not_call(body, key):
             raise AssertionError("Jev를 부르면 안 된다")
-        for event in [self.event(agent_type="Explore"), self.event(stop_hook_active=True),
-                      self.event(last_assistant_message="## 결과\n확인된 지적이 없습니다.")]:
-            self.assertIsNone(self.run_main(event, must_not_call))
-        self.assertIsNone(self.run_main(self.event(), must_not_call, key=None))
+        for event in [self.event(agent_type="Explore"), self.event(last_assistant_message="## 결과\n확인된 지적이 없습니다.")]:
+            self.assertIsNone(self.judged(event, must_not_call))
+        self.assertIsNone(self.judged(self.event(), must_not_call, key=None))
 
     def test_missing_transcripts_still_judge_with_empty_state(self):
         sent = []
-        output = self.run_main(self.event(transcript_path=str(self.dir / "none.jsonl"), agent_transcript_path=None), jev(SCORES, sent))
-        self.assertEqual(output["decision"], "block")
+        context = self.judged(self.event(transcript_path=str(self.dir / "none.jsonl"), agent_transcript_path=None), jev(SCORES, sent))
+        self.assertIn("## Jev 판정", context)
         self.assertEqual(sent[0]["state"], {"user_request": "", "review_brief": ""})
 
     def test_long_conversation_keeps_the_first_request_that_scope_is_judged_against(self):
@@ -192,6 +208,39 @@ class HookTest(unittest.TestCase):
         request = sent[0]["state"]["user_request"]
         self.assertIn("…", request)  # 넘쳐서 잘렸다
         self.assertTrue(request.startswith("첫 목표: 예약 취소 뒤 재시도 버그만 고쳐줘"))
+
+    def test_verdict_reaches_main_once_and_only_with_that_reviewers_notification(self):
+        self.assertIsNone(self.run_main(self.event(), jev(SCORES)))
+        self.assertIsNone(self.run_main(self.notification("other"), must_not_call))
+        self.assertIsNone(self.run_main({"hook_event_name": "UserPromptSubmit", "prompt": "a1b2 리뷰 어떻게 됐어?"}, must_not_call))
+        output = self.run_main(self.notification("a1b2"), must_not_call)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "UserPromptSubmit")
+        self.assertIn("- 지적 1: 범위 안(0.92)", output["additionalContext"])
+        self.assertIsNone(self.run_main(self.notification("a1b2"), must_not_call))
+
+    def test_synchronous_result_gets_the_verdict_but_a_background_launch_does_not(self):
+        self.run_main(self.event(), jev(SCORES))
+        launched = {"hook_event_name": "PostToolUse", "tool_name": "Agent",
+                    "tool_response": {"status": "async_launched", "agentId": "a1b2"}}
+        self.assertIsNone(self.run_main(launched, must_not_call))
+        done = dict(launched, tool_response={"status": "completed", "agentId": "a1b2", "content": []})
+        output = self.run_main(done, must_not_call)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "PostToolUse")
+        self.assertIn("- 지적 3: 범위 밖(0.20)", output["additionalContext"])
+
+    def test_two_reviewers_finishing_together_both_reach_main(self):
+        self.run_main(self.event(), jev(SCORES))
+        self.run_main(self.event(agent_id="c3d4", agent_type="work-reviewer"), jev(SCORES))
+        prompt = self.notification("a1b2")["prompt"] + "\n" + self.notification("c3d4")["prompt"]
+        context = self.run_main({"hook_event_name": "UserPromptSubmit", "prompt": prompt}, must_not_call)
+        text = context["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("방금 돌아온 code-reviewer 리뷰 결과", text)
+        self.assertIn("방금 돌아온 work-reviewer 리뷰 결과", text)
+
+    def test_no_judgment_without_an_agent_id_to_deliver_it_under(self):
+        for agent_id in [None, "../"]:
+            self.assertIsNone(self.run_main(self.event(agent_id=agent_id), must_not_call))
+        self.assertFalse((self.dir / "pending").exists())
 
 
 if __name__ == "__main__":

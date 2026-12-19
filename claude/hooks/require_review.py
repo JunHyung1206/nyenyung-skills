@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Stop hook: 이번 턴에 코드 파일을 고치고 리뷰 결과를 받지 않았으면 Stop을 한 번 막는다.
 
-AGENTS.md는 코드를 바꾼 작업의 최종 보고 전에 work-reviewer를 부르게 하지만, 문장만으로는
-코드를 고친 세션의 약 3분의 1에서 빠졌다. 이 hook은 사람이 보낸 마지막 메시지 뒤로 프로젝트 안의
+AGENTS.md는 다단계 목표·위험 변경·사용자가 리뷰를 요청한 작업의 최종 보고 전에 리뷰어를 부르게 하지만,
+문장만으로는 코드를 고친 세션의 약 3분의 1에서 빠졌다. 그 밖의 한 단계짜리 변경은 메인이 review-standards.md로 직접 점검한다.
+어느 경우인지는 transcript로 가릴 수 없어, 첫 수정 뒤에 리뷰어 결과도 review-standards.md를 Read한 기록도 없을 때 막는다. 이 hook은 사람이 보낸 마지막 메시지 뒤로 프로젝트 안의
 코드 파일을 Edit·Write·MultiEdit·NotebookEdit으로 고쳤거나 implementer 서브에이전트에 구현을 맡겼는데, 그 첫 수정이나 위임 뒤에 부른 work-reviewer·code-reviewer 가운데
-결과가 돌아왔거나 아직 돌고 있는 것이 없으면 막고 이유를 돌려준다. AGENTS.md가 결과 없이 끝난 리뷰를 하지 않은 것으로
+결과가 돌아왔거나 아직 돌고 있는 것이 없고 review-standards.md를 Read하지도 않았으면 막고 이유를 돌려준다. AGENTS.md가 결과 없이 끝난 리뷰를 하지 않은 것으로
 보기 때문에, 오류로 끝난 호출, 결과 레코드가 없는 호출, 백그라운드로 돌다 failed·killed·stopped로 끝난 호출은 세지 않는다.
 백그라운드 리뷰가 아직 돌고 있으면 막지 않는다. 끝나면 하네스가 Claude를 다시 깨우고, 그 뒤의 Stop에서 다시 본다.
-작업 중간이거나 리뷰를 뺄 이유가 있으면 Claude가 그 이유를 밝히고 마치면 된다.
+작업 중간이거나 사용자가 리뷰를 빼라고 했으면 Claude가 그 이유를 한 줄 밝히고 마치면 된다.
 stop_hook_active이면 다시 막지 않는다. Bash로 고친 파일과 cwd 밖의 파일은 보지 않는다.
 origin이 없는 예전 형식의 user 기록도 사람 메시지로 보고 턴 경계로 센다.
 transcript 형식은 문서화되지 않아 읽지 못하면 막지 않고, 언제나 0으로 끝난다.
@@ -19,6 +20,8 @@ import sys
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 REVIEWERS = {"work-reviewer", "code-reviewer"}
+# 한 단계짜리 변경에서 메인이 diff를 직접 점검할 때 읽는 기준 파일
+STANDARDS = "review-standards.md"
 # 구현을 맡는 서브에이전트. 그 수정은 서브에이전트 로그에만 남으므로 맡긴 호출을 코드 수정으로 본다.
 IMPLEMENTER = "implementer"
 CODE_SUFFIXES = (".py", ".java", ".kt", ".kts", ".gradle", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
@@ -28,9 +31,10 @@ CODE_SUFFIXES = (".py", ".java", ".kt", ".kts", ".gradle", ".ts", ".tsx", ".js",
 NOTIFICATION = re.compile(r"<tool-use-id>([\w-]+)</tool-use-id>.*?<status>(\w+)</status>", re.DOTALL)
 REASON = (
     "이번 턴에 코드 파일을 고쳤거나 implementer에 구현을 맡겼는데 그 뒤로 work-reviewer나 code-reviewer의 리뷰 결과를 받지 않았다 "
-    "(부르지 않았거나, 부른 리뷰가 결과 없이 오류·중단으로 끝났다). "
-    "이 응답이 작업의 최종 보고라면 AGENTS.md대로 리뷰어를 부르고 확인된 지적을 반영한 뒤 보고한다. "
-    "작업 중간 보고이거나, 사용자가 리뷰를 빼라고 했거나, 리뷰가 필요 없는 변경이면 그 이유를 한 줄 밝히고 그대로 마친다."
+    "(부르지 않았거나, 부른 리뷰가 결과 없이 오류·중단으로 끝났다), review-standards.md로 직접 점검하지도 않았다. "
+    "다단계 목표의 최종 보고이거나, code-reviewer 대상인 위험 변경이거나, 사용자가 리뷰를 요청한 작업이면 AGENTS.md대로 "
+    "리뷰어를 부르고 확인된 지적을 반영한 뒤 보고한다. 그 밖의 한 단계짜리 코드 변경이면 review-standards.md를 읽고 diff를 "
+    "직접 점검한 뒤 보고한다. 작업 중간 보고이거나 사용자가 리뷰를 빼라고 했으면 그 이유를 한 줄 밝히고 그대로 마친다."
 )
 
 
@@ -96,7 +100,7 @@ def notification_texts(record):
 
 def needs_review(records, project):
     start = max((i for i, r in enumerate(records) if is_human_prompt(r)), default=0)
-    edited = False
+    edited = checked = False
     calls = {}  # 첫 수정 뒤에 부른 리뷰어 호출의 tool_use id -> 마지막으로 확인한 상태
     for record in records[start:]:
         for use in tool_uses(record):
@@ -109,9 +113,11 @@ def needs_review(records, project):
             elif (edited and use.get("name") == "Agent" and inputs.get("subagent_type") in REVIEWERS
                   and isinstance(use.get("id"), str)):
                 calls[use["id"]] = "no result"
+            elif edited and use.get("name") == "Read" and str(inputs.get("file_path", "")).endswith(STANDARDS):
+                checked = True
         for call, state in list(review_outcomes(record, calls)):
             calls[call] = state
-    return edited and not any(state in ("completed", "running") for state in calls.values())
+    return edited and not checked and not any(state in ("completed", "running") for state in calls.values())
 
 
 def main():

@@ -118,6 +118,13 @@ class RequireReviewHookTests(unittest.TestCase):
         self.assert_passes(*again, notification(finished("review-2")))
         self.assert_blocks(*again, notification(finished("review-2", "killed")))
 
+    def test_reading_review_standards_after_edit_counts_as_self_check(self):
+        edit = use("Edit", file_path=self.code())
+        standards = use("Read", file_path="/Users/me/source/agent-harness/review-standards.md")
+        self.assert_passes(human(), edit, standards)
+        self.assert_blocks(human(), standards, edit)  # 고치기 전에만 읽었다
+        self.assert_blocks(human(), edit, use("Read", file_path=self.code()))
+
     def test_other_agent_does_not_count_as_review(self):
         self.assert_blocks(human(), use("Edit", file_path=self.code()), use("Agent", subagent_type="Explore"),
                            use("Agent"))

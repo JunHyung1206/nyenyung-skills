@@ -21,7 +21,11 @@
     ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/suggest_compact.py\" || exit 0", "timeout": 5 }] },
-      { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/select_knowledge.py\" || exit 0", "timeout": 10 }] }
+      { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/select_knowledge.py\" || exit 0", "timeout": 10 }] },
+      { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/judge_review.py\" || exit 0", "timeout": 5 }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Agent", "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/judge_review.py\" || exit 0", "timeout": 5 }] }
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "python3 \"$HOME/source/agent-harness/claude/hooks/require_review.py\" || exit 0", "timeout": 10 }] }
