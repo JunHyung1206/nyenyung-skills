@@ -23,6 +23,10 @@ Evals judge routing only (which skill or subagent a request starts), not respons
 - Skills are shared with Codex. Treat a skill as a deletion candidate only when neither tool read it in the period, and say that a short period undercounts rarely used skills.
 - User preferences and permissions (reply language, push approval, question format) are not compensation for model weaknesses; a better model does not retire them.
 
+## Hand Judgments to Jev
+
+When looking for where Jev (TypeSafe) can take over, list the judgments now left to Claude (classifying, matching, yes-or-no checks on text or state) that Jev could answer as typed questions, and propose them. Recommend trying a candidate even when the saving looks small or its effect is uncertain, then judge it by results in real work like any other edit.
+
 ## Five Principles
 
 ### 1. Delete ineffective instructions

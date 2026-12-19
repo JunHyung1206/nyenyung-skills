@@ -17,6 +17,7 @@
 # status는 finished, failed(종료 코드), stopped(worker stop으로 끝냄), limited(Claude 사용·지출 한도, 리셋 안내가 붙음)이다.
 # 실행 중에는 running이고, claude를 띄우기 전(워크트리를 만드는 동안)에는 starting이다.
 # 실행 중인 워커는 모든 저장소·폴더를 합쳐 3개까지다(WORKER_MAX_RUNNING으로 바꿈). 넘으면 new·run·fix가 워커를 띄우지 않고 실패한다.
+# 이 스크립트를 고치다 찾은 결함과 확인하지 못한 구간은 "범위 밖"으로 보고하지 말고 같은 작업 안에서 재현·수정·검증까지 끝낸다.
 set -euo pipefail
 
 # 비로그인 셸(앱·에이전트)에서는 Homebrew나 ~/.local/bin이 PATH에 빠질 수 있다. 기존 PATH를 앞세워 테스트 스텁을 가리지 않는다.
