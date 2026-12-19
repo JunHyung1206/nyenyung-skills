@@ -17,6 +17,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "project-context" / "scripts"))
+from knowledge_size import entries  # noqa: E402  크기를 재는 쪽과 싣는 쪽이 같은 항목 분리를 쓴다
 from resolve_project import resolve_project  # noqa: E402
 
 FILES = ("pitfalls.md", "decisions.md")
@@ -25,17 +26,6 @@ PITFALLS_SHARE = 2500  # 결정이 자리를 다 쓰지 않도록 교정에 먼�
 HEADLINE = 110  # 항목 한 줄 요약의 최대 글자 수
 EVIDENCE = re.compile(r" \((교정|다시|사용자 결정|근거|지시|에이전트 보고)")
 NOTE_ROOM = 200  # 빠진 항목을 알리는 줄의 자리
-
-
-def entries(text):
-    """`- `로 시작하는 줄을 항목으로 나눈다. 이어지는 줄은 앞 항목에 붙고, 첫 항목 앞의 줄(제목)은 버린다."""
-    found = []
-    for line in text.splitlines():
-        if line.startswith("- "):
-            found.append(line)
-        elif found and line.strip():
-            found[-1] += "\n" + line
-    return found
 
 
 def shown_state(session_id):

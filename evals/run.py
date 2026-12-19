@@ -32,15 +32,16 @@ KNOWLEDGE_FILES = ("pitfalls.md", "decisions.md")
 
 
 def allowed_tools():
-    # 정리 단계에는 경로 도우미만 허용한다. 임의의 Python·Bash 실행 권한은 주지 않는다.
+    # 정리 단계에는 경로 도우미와 기록 크기 측정만 허용한다. 임의의 Python·Bash 실행 권한은 주지 않는다.
     claude = pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR") or pathlib.Path.home() / ".claude").expanduser()
-    paths = set()
-    for script in ("resolve_project.py",):
+    rules = set()
+    for script, arguments in (("resolve_project.py", "--cwd *"), ("knowledge_size.py", "*")):
         relative = "skills/project-context/scripts/" + script
-        paths.update((str(EVALS.parent / relative), str(claude / relative)))
+        paths = {str(EVALS.parent / relative), str(claude / relative)}
         if not os.environ.get("CLAUDE_CONFIG_DIR"):
             paths.add("~/.claude/" + relative)
-    return [ALLOWED_TOOLS] + ["Bash(python3 {} --cwd *)".format(path) for path in sorted(paths)]
+        rules.update("Bash(python3 {} {})".format(path, arguments) for path in paths)
+    return [ALLOWED_TOOLS] + sorted(rules)
 
 
 def prepare_fixture(source, work):

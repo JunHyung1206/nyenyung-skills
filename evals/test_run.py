@@ -21,6 +21,14 @@ def result_event(**changes):
 
 
 class RunTests(unittest.TestCase):
+    def test_wrap_up_may_run_only_the_path_helper_and_the_size_check(self):
+        with patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": "/tmp/claude-config"}):
+            bash = [rule for rule in run.allowed_tools() if rule.startswith("Bash(")]
+        scripts = run.EVALS.parent / "skills/project-context/scripts"
+        self.assertIn("Bash(python3 {} --cwd *)".format(scripts / "resolve_project.py"), bash)
+        self.assertIn("Bash(python3 {} *)".format(scripts / "knowledge_size.py"), bash)
+        self.assertEqual(4, len(bash))
+
     def test_spend_limit_is_an_error_even_with_success_subtype_and_final_text(self):
         parsed = run.parse(result_event(is_error=True, result="You've hit your monthly spend limit"))
         self.assertIn("spend limit", parsed["error"])
