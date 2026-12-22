@@ -46,27 +46,22 @@ npx skills@latest add JunHyung1206/nyenyung-skills
 
 여러 단계로 나뉜 작업에서는 `work-reviewer`가 원래 요청과 구현을 대조하고 테스트가 실제 동작을 검증하는지 읽습니다. 한 단계짜리 일반 변경은 메인이 [리뷰 기준](review-standards.md)으로 직접 점검합니다. 데이터 무결성, 권한, 결제처럼 잘못됐을 때 영향이 큰 변경은 `code-reviewer`가 별도로 diff를 봅니다. 테스트가 중요한 실패를 잡을지 읽어서 판단하기 어려우면, 리뷰어가 제안한 곳의 동작을 잠깐 깨뜨려 테스트가 실패하는지 확인합니다. [작업·리뷰 절차](AGENTS.md) · [리뷰 기준](review-standards.md)
 
-### 작은 변경에 얽힌 여러 모듈
-
-`complexity-review`는 한 가지 동작을 바꾸려고 여러 호출자가 같은 순서와 규칙을 알아야 하는 곳을 찾습니다. 예를 들어 상태 변경 때마다 호출자가 검증, 저장, 후속 처리를 같은 순서로 호출한다면 그 순서를 한 모듈 안에서 처리할 수 있는지 봅니다. 구조와 테스트가 함께 문제라면 동작을 지켜 줄 테스트부터 보강합니다. [complexity-review](skills/complexity-review/SKILL.md)
-
 ### 새 세션에서 누락되는 결정
 
-`project-context`로 프로젝트 기록에 남긴 결정과 다음 할 일을 찾아 이어갑니다. 전체 하네스의 Claude 훅은 세션을 열 때 프로젝트의 결정과 교정을 불러옵니다. 같은 실수가 반복해 작업을 막을 때는 `workflow-improvement`로 지침, 스크립트, 자동 검사 가운데 어느 곳에서 잡을지 검토합니다. [project-context](skills/project-context/SKILL.md) · [workflow-improvement](skills/workflow-improvement/SKILL.md)
+`project-context`로 프로젝트 기록에 남긴 결정과 다음 할 일을 찾아 이어갑니다. 전체 하네스의 Claude 훅은 세션을 열 때 프로젝트의 결정과 교정을 불러옵니다. [project-context](skills/project-context/SKILL.md)
 
 ## 스킬 목록
 
 | 하고 싶은 일 | 스킬 |
 | --- | --- |
 | 작업 목표·범위 맞추기, 도메인 규칙 정하기 | [task-framing](skills/task-framing/SKILL.md), [domain-model](skills/domain-model/SKILL.md) |
-| 과설계 검토 | [complexity-review](skills/complexity-review/SKILL.md) |
 | 화면 구현과 UI·접근성 검토 | [frontend](skills/frontend/SKILL.md) |
 | 화면 색 정하기, 색 사용과 글자 명암비 점검 | [ui-color](skills/ui-color/SKILL.md) |
-| 프로젝트 맥락 복원, 반복 실수 줄이기, 하네스 지침 다듬기 | [project-context](skills/project-context/SKILL.md), [workflow-improvement](skills/workflow-improvement/SKILL.md), [harness-tuning](skills/harness-tuning/SKILL.md) |
+| 프로젝트 맥락 복원, 하네스 지침 다듬기 | [project-context](skills/project-context/SKILL.md), [harness-tuning](skills/harness-tuning/SKILL.md) |
 | 경험과 결정 쓰기, 초독자 검토, 문장과 구조 퇴고 | [experience-writing](skills/experience-writing/SKILL.md), [fresh-read-review](skills/fresh-read-review/SKILL.md), [writing-tone](skills/writing-tone/SKILL.md) |
 | 강의 전사문과 수업 필기 정리, 강의 PDF로 만든 노트 다듬기 | [lecture-transcript-notes](skills/lecture-transcript-notes/SKILL.md), [lecture-note-refine](skills/lecture-note-refine/SKILL.md) |
 | 프로젝트 공부 노트 쓰기, 교재 함께 공부하기 | [project-study-note](skills/project-study-note/SKILL.md), [study-coach](skills/study-coach/SKILL.md) |
-| Obsidian 기록 찾기·저장, 노트용 그림 만들기 | [obsidian-recall](skills/obsidian-recall/SKILL.md), [obsidian-save](skills/obsidian-save/SKILL.md), [diagram-design](skills/diagram-design/SKILL.md) |
+| Obsidian 기록 저장, 노트용 그림 만들기 | [obsidian-save](skills/obsidian-save/SKILL.md), [diagram-design](skills/diagram-design/SKILL.md) |
 | 문서에 넣을 사례 그림 만들기 | [diagram-design](skills/diagram-design/SKILL.md) |
 
 ## 전체 하네스 설치와 관리

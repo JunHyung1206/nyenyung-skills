@@ -21,7 +21,7 @@ pairs=(
   "$REPO/gemini/GEMINI.md|$GEMINI/GEMINI.md"
 )
 # Gemini는 오케스트레이션과 글 검수만 직접 하므로 공용 스킬 가운데 아래만 건다. 나머지는 워커인 Claude가 쓴다.
-GEMINI_SKILLS=" fresh-read-review obsidian-recall obsidian-save project-context study-coach task-framing writing-tone "
+GEMINI_SKILLS=" fresh-read-review obsidian-save project-context study-coach task-framing writing-tone "
 # Gemini CLI는 ~/.gemini/skills, Antigravity는 ~/.gemini/config/skills에서 전역 스킬을 읽는다.
 GEMINI_SKILL_DIRS=("$GEMINI/skills" "$GEMINI/config/skills")
 for dir in "$REPO"/skills/*/; do

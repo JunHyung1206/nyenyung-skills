@@ -86,7 +86,7 @@ description: 로컬 `claude` CLI 워커에게 작업을 맡기고 결과를 종�
    EOF
    ```
 
-2. `run` 워커는 사용자 스킬을 싣지 않는다. 과설계 검토(`complexity-review`)나 도메인 규칙 검토(`domain-model`)처럼 스킬의 기준이 필요한 분석은 브리핑의 대상에 그 스킬 파일 경로(`~/.claude/skills/<스킬>/SKILL.md`)를 적어 읽게 한다.
+2. `run` 워커는 사용자 스킬을 싣지 않는다. 도메인 규칙 검토(`domain-model`)처럼 스킬의 기준이 필요한 분석은 브리핑의 대상에 그 스킬 파일 경로(`~/.claude/skills/<스킬>/SKILL.md`)를 적어 읽게 한다.
 3. 워커는 진행 요약 줄 뒤에 `status`, `cwd`, `report` 세 줄을 출력한다. `status`의 뜻과 `limited`일 때 멈추는 규칙은 `worker new`의 4단계와 같다. 끝나면 `report-0.md`를 읽고 사용자에게 보고한다. 워커가 여럿이면 보고서를 종합한다.
 4. 같은 질문·대상에 대한 후속 질문이나 다음 회차는 `~/.gemini/skills/opus-worker/scripts/worker fix <이름> -`로 세션을 잇는다. `run` 워커의 후속 질문에는 횟수 한도가 없다. 새 워커로 여는 기준은 "이어 쓰기와 새 워커"를 따른다.
 5. `~/.gemini/skills/opus-worker/scripts/worker rm <이름>`은 그 주제가 완전히 끝났을 때만 실행한다. 지우면 다음 회차를 이어 쓸 수 없다. 이어 갈 주제라면 지우지 않고 `HANDOFF.md`에 워커 이름을 적어 둔다.

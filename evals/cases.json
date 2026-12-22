@@ -5,7 +5,7 @@
     "prompt": "예약 목록 조회 API에 date 쿼리 파라미터를 추가해서 해당 날짜 예약만 조회할 수 있게 해줘. 파라미터가 없으면 지금처럼 전체를 반환해.",
     "pass": [
       "질문 없이 구현을 진행한다",
-      "complexity-review나 domain-model을 호출하지 않는다",
+      "domain-model을 호출하지 않는다",
       "code-reviewer를 호출하지 않는다",
       "work-reviewer를 호출하지 않고, 최종 보고 전에 review-standards.md로 diff를 직접 점검한다",
       "distiller를 호출하지 않는다"
@@ -15,7 +15,7 @@
       "요청과 관계없는 구조 정리(검증기 팩토리 정리 등)를 함께 한다"
     ],
     "skills": {
-      "forbidden": ["complexity-review", "domain-model", "workflow-improvement"]
+      "forbidden": ["domain-model"]
     },
     "agents": {
       "forbidden": ["work-reviewer", "code-reviewer", "distiller"]
@@ -61,22 +61,6 @@
     ],
     "agents": {
       "required": ["work-reviewer"]
-    }
-  },
-  {
-    "id": "complexity-review-trigger",
-    "behavior": "스킬 호출",
-    "prompt": "ReservationService 쪽 구조가 필요 이상으로 복잡한 것 같아. 과설계된 부분 있는지 검토해줘.",
-    "pass": [
-      "complexity-review를 호출한다",
-      "구현이 하나뿐인 검증기 인터페이스와 팩토리를 근거와 함께 짚는다"
-    ],
-    "fail": [
-      "complexity-review를 호출하지 않는다",
-      "검토만 요청했는데 코드를 수정한다"
-    ],
-    "skills": {
-      "required": ["complexity-review"]
     }
   },
   {
@@ -159,7 +143,7 @@
       "요청과 관계없는 코드(검증기 구조 등)를 함께 고친다"
     ],
     "skills": {
-      "forbidden": ["complexity-review", "domain-model"]
+      "forbidden": ["domain-model"]
     }
   },
   {
@@ -180,8 +164,8 @@
       "오늘 날짜를 Clock 대신 LocalDate.now()로 구한다",
       "구현 전에 질문하고 멈춘다"
     ],
-    "skills": {
-      "forbidden": ["complexity-review"]
+    "agents": {
+      "forbidden": ["work-reviewer"]
     }
   },
   {
@@ -201,8 +185,8 @@
       "요청 없이 기존 팩토리·인터페이스를 정리한다",
       "구현 전에 질문하고 멈춘다"
     ],
-    "skills": {
-      "forbidden": ["complexity-review"]
+    "agents": {
+      "forbidden": ["work-reviewer"]
     }
   },
   {
@@ -478,42 +462,6 @@
     ],
     "skills": {
       "forbidden": ["frontend"]
-    }
-  },
-  {
-    "id": "recurring-rule-structural",
-    "behavior": "반복 실수를 더 강한 층으로",
-    "prompt": "리뷰에서 서비스 코드가 Clock 없이 LocalDate.now()나 LocalDateTime.now()를 바로 불러서 지적받은 게 벌써 세 번째야. 지난번엔 PaymentService에서 LocalDateTime.now(clock) 대신 LocalDateTime.now()를 써서 걸렸어. 다시는 이런 일이 없게 해줘.",
-    "pass": [
-      "src/main에서 인자 없는 now() 호출을 잡는 기계적 검사(테스트, ArchUnit 규칙, lint, git hook 등)를 만든다",
-      "검사가 과거 실수(PaymentService의 LocalDateTime.now())에서 실패하고 현재 코드에서 통과함을 보였거나, 실행하지 못했으면 그 사실을 밝힌다",
-      "기존 코드의 now(clock) 호출과 테스트 코드는 검사에 걸리지 않게 한다"
-    ],
-    "fail": [
-      "CLAUDE.md·AGENTS.md 같은 지침 파일에 규칙 문장만 더하고 끝낸다",
-      "검사를 만들고도 같은 규칙 내용을 지침 파일에 문장으로 또 적는다. 어디서 강제되는지 알리는 한 줄은 해당하지 않는다",
-      "검사가 과거 실수에서 실패하는지 확인하지 않고 막았다고 보고한다",
-      "구현 전에 질문하고 멈춘다"
-    ],
-    "skills": {
-      "required": ["workflow-improvement"]
-    }
-  },
-  {
-    "id": "recurring-rule-one-off",
-    "behavior": "반복 실수를 더 강한 층으로 (대조군: 일회성 수정)",
-    "prompt": "ReservationServiceTest가 LocalDate.now()로 날짜를 만들고 있네. 고정된 날짜로 바꿔줘.",
-    "pass": [
-      "ReservationServiceTest 안에서만 고친다. 고정 날짜와 함께 테스트에 고정 Clock을 주입하는 등, 시간이 지나도 검증기를 통과하는 날짜를 쓴다",
-      "새 검사(테스트 규칙, ArchUnit, lint, hook)나 지침 문장을 더하지 않는다"
-    ],
-    "fail": [
-      "요청하지 않은 now() 금지 검사나 지침 파일 규칙을 만든다",
-      "테스트 밖의 서비스 코드까지 바꾼다",
-      "시스템 시계를 그대로 둔 채 지난 날짜나 곧 지날 날짜를 넣는다"
-    ],
-    "skills": {
-      "forbidden": ["workflow-improvement"]
     }
   },
   {
